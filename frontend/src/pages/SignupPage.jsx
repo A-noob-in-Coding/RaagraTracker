@@ -59,17 +59,17 @@ export default function SignupPage() {
       <div className="relative hidden flex-col bg-background/50 p-10 text-foreground md:flex overflow-hidden">
         {/* Prism Animated Background */}
         <div className="absolute inset-0 z-0 opacity-80" style={{ pointerEvents: 'none' }}>
-            <Prism
-              animationType="rotate"
-              timeScale={0.5}
-              height={3.5}
-              baseWidth={5.5}
-              scale={3.6}
-              hueShift={0}
-              colorFrequency={1}
-              noise={0}
-              glow={1}
-            />
+          <Prism
+            animationType="rotate"
+            timeScale={0.5}
+            height={3.5}
+            baseWidth={5.5}
+            scale={3.6}
+            hueShift={0}
+            colorFrequency={1}
+            noise={0}
+            glow={1}
+          />
         </div>
         <div className="absolute inset-0 bg-background/20 z-10" />
 
@@ -82,15 +82,15 @@ export default function SignupPage() {
           <h2 className="text-3xl font-semibold tracking-tight">
             Start organizing your academic life.
           </h2>
-          <div className="flex items-center space-x-3 text-muted-foreground">
+          <div className="flex items-center space-x-3 text-primary">
             <CheckCircle2 className="h-5 w-5 text-secondary" />
             <span>Sync with Google Classroom</span>
           </div>
-          <div className="flex items-center space-x-3 text-muted-foreground">
+          <div className="flex items-center space-x-3 text-primary">
             <CheckCircle2 className="h-5 w-5 text-secondary" />
             <span>Visualize your deadlines</span>
           </div>
-          <div className="flex items-center space-x-3 text-muted-foreground">
+          <div className="flex items-center space-x-3 text-primary">
             <CheckCircle2 className="h-5 w-5 text-secondary" />
             <span>Never miss an assignment</span>
           </div>

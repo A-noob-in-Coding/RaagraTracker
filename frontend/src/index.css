@@ -1,0 +1,182 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Dark-mode variant scoped to the .dark class */
+@custom-variant dark (&:is(.dark *));
+
+/* ------------------------------------------------------------------ */
+/* Light Theme Tokens (default)                                        */
+/* ------------------------------------------------------------------ */
+:root {
+  /* Brand palette */
+  --background: #d9d3b2;
+  /* sage-green background          */
+  --foreground: #0a0a0a;
+  /* near-black primary text        */
+  --card: #e0e3bd;
+  /* slightly lighter surface card  */
+  --card-foreground: #0a0a0a;
+  --popover: #e0e3bd;
+  --popover-foreground: #0a0a0a;
+  --primary: #0a0a0a;
+  /* black primary                  */
+  --primary-foreground: #f5f4ec;
+  /* off-white on primary           */
+  --secondary: #7c5c3e;
+  /* warm brown secondary           */
+  --secondary-foreground: #f5f4ec;
+  --muted: #c8cba0;
+  /* muted sage                     */
+  --muted-foreground: #595940;
+  /* olive-gray muted text          */
+  --accent: #7c5c3e;
+  /* same as secondary              */
+  --accent-foreground: #f5f4ec;
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: #b5b88d;
+  /* sage border                    */
+  --input: #b5b88d;
+  --ring: #7c5c3e;
+  /* brown focus ring               */
+
+  /* Chart colors */
+  --chart-1: oklch(0.65 0.14 145);
+  --chart-2: oklch(0.58 0.16 85);
+  --chart-3: oklch(0.52 0.12 60);
+  --chart-4: oklch(0.48 0.10 40);
+  --chart-5: oklch(0.44 0.08 30);
+
+  /* Radius scale */
+  --radius: 0.625rem;
+
+  /* Sidebar */
+  --sidebar: #cccf9e;
+  --sidebar-foreground: #0a0a0a;
+  --sidebar-primary: #0a0a0a;
+  --sidebar-primary-foreground: #f5f4ec;
+  --sidebar-accent: #7c5c3e;
+  --sidebar-accent-foreground: #f5f4ec;
+  --sidebar-border: #b5b88d;
+  --sidebar-ring: #7c5c3e;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dark Theme Tokens (.dark on <html>)                                 */
+/* ------------------------------------------------------------------ */
+.dark {
+  --background: #1c1e13;
+  /* deep dark olive                */
+  --foreground: #ededdf;
+  /* warm off-white text            */
+  --card: #252818;
+  /* dark olive card                */
+  --card-foreground: #ededdf;
+  --popover: #252818;
+  --popover-foreground: #ededdf;
+  --primary: #ededdf;
+  /* light text becomes "primary"   */
+  --primary-foreground: #1c1e13;
+  --secondary: #c4956a;
+  /* warm amber-brown               */
+  --secondary-foreground: #1c1e13;
+  --muted: #303320;
+  /* dark muted surface             */
+  --muted-foreground: #8a8a6a;
+  /* olive-gray                     */
+  --accent: #c4956a;
+  --accent-foreground: #1c1e13;
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: #c4956a;
+
+  /* Chart colors (same, already legible on dark) */
+  --chart-1: oklch(0.65 0.14 145);
+  --chart-2: oklch(0.58 0.16 85);
+  --chart-3: oklch(0.52 0.12 60);
+  --chart-4: oklch(0.48 0.10 40);
+  --chart-5: oklch(0.44 0.08 30);
+
+  /* Sidebar */
+  --sidebar: #212413;
+  --sidebar-foreground: #ededdf;
+  --sidebar-primary: #c4956a;
+  --sidebar-primary-foreground: #1c1e13;
+  --sidebar-accent: #303320;
+  --sidebar-accent-foreground: #ededdf;
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: #c4956a;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tailwind v4 @theme — maps CSS variables to Tailwind utilities       */
+/* ------------------------------------------------------------------ */
+@theme inline {
+  --font-sans: 'Inter', system-ui, sans-serif;
+
+  /* Core colors */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Charts */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* Radius scale */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Sidebar */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/* ------------------------------------------------------------------ */
+/* Base layer                                                          */
+/* ------------------------------------------------------------------ */
+@layer base {
+  * {
+    @apply border-border outline-ring/50 box-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    margin: 0;
+    min-height: 100vh;
+  }
+
+  html {
+    @apply font-sans;
+  }
+}

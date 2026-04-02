@@ -8,6 +8,7 @@ import CalendarPage from './pages/CalendarPage'
 import CoursesPage from './pages/CoursesPage'
 import TasksPage from './pages/TasksPage'
 import SyncGCRPage from './pages/SyncGCRPage'
+import ProfilePage from './pages/ProfilePage'
 import './index.css'
 
 function App() {
@@ -27,6 +28,7 @@ function App() {
           <Route path="/courses" element={<CoursesPage />} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/sync-gcr" element={<SyncGCRPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
         </Route>
       </Routes>
     </div>

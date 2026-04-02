@@ -55,16 +55,31 @@ export default function Layout() {
           </div>
           <div className="hidden md:block"></div>
           <div className="flex items-center gap-3">
+            {/* Desktop: slider-style pill toggle */}
             <button
               onClick={() => setIsDark(!isDark)}
-              className="h-9 w-9 flex items-center justify-center rounded-full bg-secondary hover:bg-secondary/80 transition-colors"
+              className={`hidden md:inline-flex relative h-8 w-14 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${isDark ? 'bg-primary' : 'bg-muted'}`}
+              aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              <span className={`absolute flex h-6 w-6 items-center justify-center rounded-full bg-background shadow-md transition-transform duration-300 ${isDark ? 'translate-x-7' : 'translate-x-1'}`}>
+                {isDark ? <Moon className="w-3.5 h-3.5 text-primary" /> : <Sun className="w-3.5 h-3.5 text-amber-500" />}
+              </span>
+            </button>
+            {/* Mobile: simple icon button */}
+            <button
+              onClick={() => setIsDark(!isDark)}
+              className="md:hidden h-9 w-9 flex items-center justify-center rounded-full bg-secondary hover:bg-secondary/80 transition-colors"
               title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
               {isDark ? <Sun className="w-4 h-4 text-secondary-foreground" /> : <Moon className="w-4 h-4 text-secondary-foreground" />}
             </button>
-            <button className="h-9 w-9 flex items-center justify-center rounded-full bg-secondary hover:bg-secondary/80 transition-colors">
+            <Link
+              to="/profile"
+              className="h-9 w-9 flex items-center justify-center rounded-full bg-secondary hover:bg-secondary/80 transition-colors"
+              title="Profile"
+            >
               <User className="w-5 h-5 text-secondary-foreground" />
-            </button>
+            </Link>
           </div>
         </header>
 

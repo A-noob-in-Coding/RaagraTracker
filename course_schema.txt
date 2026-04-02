@@ -1,0 +1,79 @@
+================================================================================
+  COURSE SCHEMA — Raagra Tracker
+  Source: Google Classroom API v1 Course Resource
+  Ref: https://developers.google.com/classroom/reference/rest/v1/courses
+================================================================================
+
+FIELD              TYPE        GCR?    NOTES
+─────────────────────────────────────────────────────────────────────────────────
+id                 string      Yes     Unique course ID (assigned by GCR or app)
+name               string      Yes     [Required] Display name of the course
+section            string      Yes     Section/code, e.g. "CS-301 / Section A"
+descriptionHeading string      Yes     Short heading shown above description
+description        string      Yes     Full course description text
+room               string      Yes     Physical room or location label
+ownerId            string      Yes     Teacher's email / GCR user ID / "me"
+enrollmentCode     string      Yes     Code students use to join (read-only in GCR)
+courseState        enum        Yes     See CourseState enum below
+alternateLink      string      Yes     Direct URL to course in GCR web UI (read-only)
+teacherGroupEmail  string      Yes     Group email for all teachers (read-only)
+courseGroupEmail   string      Yes     Group email for the course (read-only)
+calendarId         string      Yes     Google Calendar ID linked to course (read-only)
+subject            string      Yes     Subject label, e.g. "Computer Science"
+creationTime       ISO8601     Yes     When the course was created (read-only)
+updateTime         ISO8601     Yes     Last update timestamp (read-only)
+gradebookSettings  object      Yes     Grade calculation config (see below)
+─────────────────────────────────────────────────────────────────────────────────
+
+CourseState Enum Values:
+  ACTIVE       — Course is visible and active
+  ARCHIVED     — Course is hidden from main list but data is retained
+  PROVISIONED  — Course has been created but not yet activated
+  DECLINED     — Invitation to join was declined
+  SUSPENDED    — Course suspended (admin action)
+
+gradebookSettings Object:
+  calculationType   enum      TOTAL_POINTS | WEIGHTED_CATEGORIES | NO_OVERALL_GRADE
+  displaySetting    enum      SHOW_OVERALL_GRADE | HIDE_OVERALL_GRADE | PERMISSIONS_UNSET
+  gradeCategories   array     [ { name, defaultGradePoints, weight } ]
+
+================================================================================
+SAMPLE DOCUMENT (JSON)
+================================================================================
+{
+  "id": "course-001",
+  "name": "Data Structures & Algorithms",
+  "section": "CS-301 / Section A",
+  "descriptionHeading": "Core CS Course",
+  "description": "Covers arrays, linked lists, trees, graphs and algorithmic paradigms.",
+  "room": "Lab 4-B",
+  "ownerId": "dr.ali@university.edu",
+  "enrollmentCode": "xk9a2b",
+  "courseState": "ACTIVE",
+  "alternateLink": "https://classroom.google.com/c/001",
+  "teacherGroupEmail": "",
+  "courseGroupEmail": "",
+  "calendarId": "",
+  "subject": "Computer Science",
+  "creationTime": "2026-01-15T09:00:00Z",
+  "updateTime": "2026-03-01T10:00:00Z",
+  "gradebookSettings": {
+    "calculationType": "TOTAL_POINTS",
+    "displaySetting": "SHOW_OVERALL_GRADE",
+    "gradeCategories": []
+  }
+}
+
+================================================================================
+FIELDS USED IN CoursesPage.jsx (frontend local state)
+================================================================================
+All fields above are stored. The UI surfaces the following subset:
+  - name, section, subject, room, enrollmentCode             (display + add form)
+  - descriptionHeading, description                          (card body)
+  - courseState                                              (badge + filter)
+  - alternateLink                                            ("Open in GCR" button)
+  - id, creationTime, updateTime, ownerId                    (identity / metadata)
+
+Fields like teacherGroupEmail, courseGroupEmail, calendarId, gradebookSettings
+are reserved for future GCR sync integration and are not yet surfaced in the UI.
+================================================================================

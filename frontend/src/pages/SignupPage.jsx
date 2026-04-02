@@ -1,12 +1,14 @@
 import { useState, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { BookOpen, ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react'
+import { BookOpen, ArrowLeft, ArrowRight, CheckCircle2, Sun, Moon } from 'lucide-react'
+import { useTheme } from '@/context/ThemeContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import Prism from '@/components/ui/prism/Prism'
 
 export default function SignupPage() {
   const navigate = useNavigate()
+  const { isDark, setIsDark } = useTheme()
   const [step, setStep] = useState(1) // 1: Details, 2: OTP
   const [otp, setOtp] = useState(['', '', '', '', '', ''])
   const inputRefs = useRef([])
@@ -43,10 +45,17 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen grid-cols-2 flex-col md:grid dark bg-background text-foreground">
+    <div className="relative flex min-h-screen grid-cols-2 flex-col md:grid bg-background text-foreground">
 
-      {/* ── Login Link ────────────────────────────────────────────────── */}
-      <div className="absolute right-4 top-4 z-50 md:right-8 md:top-8">
+      {/* ── Top Right Controls ────────────────────────────────────────── */}
+      <div className="absolute right-4 top-4 z-50 md:right-8 md:top-8 flex items-center gap-4">
+        <button
+          onClick={() => setIsDark(!isDark)}
+          className="h-9 w-9 flex items-center justify-center rounded-full bg-secondary/20 hover:bg-secondary/40 transition-colors"
+          title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+        >
+          {isDark ? <Sun className="w-4 h-4 text-foreground" /> : <Moon className="w-4 h-4 text-foreground" />}
+        </button>
         <Link
           to="/login"
           className="text-sm font-medium hover:text-secondary hover:underline transition-colors"

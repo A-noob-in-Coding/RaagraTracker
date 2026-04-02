@@ -1,23 +1,32 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { BookOpen, ArrowRight } from 'lucide-react'
+import { BookOpen, ArrowRight, Sun, Moon } from 'lucide-react'
+import { useTheme } from '@/context/ThemeContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import Prism from '@/components/ui/prism/Prism'
 
 export default function LoginPage() {
   const navigate = useNavigate()
+  const { isDark, setIsDark } = useTheme()
 
   const handleLogin = (e) => {
     e.preventDefault()
     // Mock login -> redirect to home
-    navigate('/home')
+    navigate('/dashboard')
   }
 
   return (
-    <div className="relative flex min-h-screen grid-cols-2 flex-col md:grid dark bg-background text-foreground">
+    <div className="relative flex min-h-screen grid-cols-2 flex-col md:grid bg-background text-foreground">
 
-      {/* ── Signup Link (Mobile overlay / Desktop top-right) ────────── */}
-      <div className="absolute right-4 top-4 z-50 md:right-8 md:top-8">
+      {/* ── Top Right Controls ────────── */}
+      <div className="absolute right-4 top-4 z-50 md:right-8 md:top-8 flex items-center gap-4">
+        <button
+          onClick={() => setIsDark(!isDark)}
+          className="h-9 w-9 flex items-center justify-center rounded-full bg-secondary/20 hover:bg-secondary/40 transition-colors"
+          title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+        >
+          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
         <Link
           to="/signup"
           className="text-sm font-medium hover:text-secondary hover:underline transition-colors"

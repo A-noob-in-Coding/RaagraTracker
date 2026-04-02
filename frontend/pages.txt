@@ -1,0 +1,5 @@
+Calender
+Courses 
+Tasks (for adding tasks)
+Sync with GCR
+Dashboard (Progress + pending tasks)

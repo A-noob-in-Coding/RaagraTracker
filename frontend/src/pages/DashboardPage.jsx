@@ -1,42 +1,206 @@
-import FadeContent from '../components/ui/FadeContent';
+import { useMemo } from 'react';
+import { motion } from 'framer-motion';
+import {
+  BookOpen, CheckCircle2, AlertCircle, Clock, Loader2,
+  CalendarClock, TrendingUp,
+} from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { useTask } from '@/context/TaskContext';
+
+const fadeUp = {
+  hidden: { opacity: 0, y: 20 },
+  visible: (i) => ({
+    opacity: 1, y: 0,
+    transition: { delay: i * 0.08, duration: 0.45, ease: [0.25, 0.46, 0.45, 0.94] },
+  }),
+};
+
+function StatCard({ icon: Icon, label, value, sub, color, delay }) {
+  return (
+    <motion.div custom={delay} initial="hidden" animate="visible" variants={fadeUp}
+      className="rounded-xl border border-border bg-card shadow-sm p-5 flex items-center gap-4 hover:shadow-md transition-shadow">
+      <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${color}`}>
+        <Icon className="w-6 h-6" />
+      </div>
+      <div className="min-w-0">
+        <p className="text-sm text-muted-foreground font-medium">{label}</p>
+        <p className="text-2xl font-bold tracking-tight mt-0.5">{value}</p>
+        {sub && <p className="text-xs text-muted-foreground mt-0.5 truncate">{sub}</p>}
+      </div>
+    </motion.div>
+  );
+}
+
+function formatRelativeDate(iso) {
+  const diff = new Date(iso) - new Date();
+  const d = Math.floor(Math.abs(diff) / 86400000);
+  if (diff < 0) return `${d}d overdue`;
+  if (d === 0) return 'Due today';
+  if (d === 1) return 'Due tomorrow';
+  return `Due in ${d}d`;
+}
 
 export default function DashboardPage() {
+  const { user } = useAuth();
+  const { tasks, courses, loading } = useTask();
+
+  const now = new Date();
+
+  const stats = useMemo(() => {
+    const pending = tasks.filter(t => t.state !== 'DONE');
+    const done = tasks.filter(t => t.state === 'DONE');
+    const overdue = pending.filter(t => t.deadline && new Date(t.deadline) < now);
+    const rate = tasks.length === 0 ? 0 : Math.round((done.length / tasks.length) * 100);
+    return { pending: pending.length, done: done.length, overdue: overdue.length, rate };
+  }, [tasks]);
+
+  // 5 nearest upcoming non-done tasks
+  const upcoming = useMemo(() =>
+    tasks
+      .filter(t => t.state !== 'DONE' && t.deadline)
+      .sort((a, b) => new Date(a.deadline) - new Date(b.deadline))
+      .slice(0, 5),
+    [tasks]);
+
+  const greeting = useMemo(() => {
+    const h = now.getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
+  }, []);
+
   return (
-    <div className="space-y-6">
-      <FadeContent blur={true} duration={0.8} yOffset={20}>
-        <div className="flex justify-between items-center">
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+    <div className="space-y-7">
+      {/* Header */}
+      <motion.div custom={0} initial="hidden" animate="visible" variants={fadeUp}
+        className="flex flex-col gap-1">
+        <h1 className="text-3xl font-bold tracking-tight">
+          {greeting}{user?.name ? `, ${user.name}` : ''}
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Here's a snapshot of your study progress.
+        </p>
+      </motion.div>
+
+      {/* Stat Cards */}
+      {loading ? (
+        <div className="flex items-center gap-3 text-muted-foreground py-10">
+          <Loader2 className="w-5 h-5 animate-spin" />
+          <span className="text-sm">Loading dashboard…</span>
         </div>
-      </FadeContent>
-
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {/* Placeholder for animated content/Progress */}
-        <FadeContent blur={false} duration={0.8} delay={0.2} yOffset={30} className="lg:col-span-2">
-          <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 h-full">
-            <div className="flex flex-col space-y-1.5">
-              <h3 className="font-semibold leading-none tracking-tight">Study Progress</h3>
-              <p className="text-sm text-muted-foreground">Your weekly completion rate.</p>
-            </div>
-            <div className="p-6 pt-4 h-[200px] flex items-center justify-center text-muted-foreground border-2 border-dashed rounded-md mt-4 transition-colors hover:border-primary hover:text-primary">
-              [Chart Placeholder - ReactBits Integration goes here]
-            </div>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              delay={1} icon={BookOpen} label="Courses"
+              value={courses.length}
+              sub={`${courses.filter(c => c.courseState === 'ACTIVE').length} active`}
+              color="bg-blue-500/15 text-blue-500"
+            />
+            <StatCard
+              delay={2} icon={Clock} label="Pending Tasks"
+              value={stats.pending}
+              sub={stats.overdue > 0 ? `${stats.overdue} overdue` : 'All on track'}
+              color={stats.overdue > 0 ? 'bg-destructive/15 text-destructive' : 'bg-amber-500/15 text-amber-500'}
+            />
+            <StatCard
+              delay={3} icon={CheckCircle2} label="Completed"
+              value={stats.done}
+              sub={`${stats.rate}% completion rate`}
+              color="bg-emerald-500/15 text-emerald-500"
+            />
+            <StatCard
+              delay={4} icon={AlertCircle} label="Overdue"
+              value={stats.overdue}
+              sub={stats.overdue === 0 ? 'Nothing overdue' : 'Needs attention'}
+              color={stats.overdue > 0 ? 'bg-destructive/15 text-destructive' : 'bg-emerald-500/15 text-emerald-500'}
+            />
           </div>
-        </FadeContent>
 
-        {/* Placeholder for pending tasks */}
-        <FadeContent blur={false} duration={0.8} delay={0.4} yOffset={30}>
-          <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 h-full">
-            <div className="flex flex-col space-y-1.5 border-b pb-4">
-              <h3 className="font-semibold leading-none tracking-tight">Pending Tasks</h3>
-            </div>
-            <div className="pt-4 space-y-4">
-              <div className="text-sm text-muted-foreground bg-muted p-4 rounded-md text-center">
-                No pending tasks for today.
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {/* Completion progress */}
+            <motion.div custom={5} initial="hidden" animate="visible" variants={fadeUp}
+              className="lg:col-span-2 rounded-xl border border-border bg-card shadow-sm p-6 space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-semibold leading-none tracking-tight">Overall Progress</h3>
+                  <p className="text-sm text-muted-foreground mt-1">Tasks completed vs total</p>
+                </div>
+                <TrendingUp className="w-5 h-5 text-primary" />
               </div>
-            </div>
+              {/* Progress bar */}
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>{stats.done} done</span>
+                  <span>{tasks.length} total</span>
+                </div>
+                <div className="h-3 rounded-full bg-muted overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all duration-700 ease-out"
+                    style={{ width: `${stats.rate}%` }}
+                  />
+                </div>
+                <p className="text-right text-sm font-semibold text-primary">{stats.rate}%</p>
+              </div>
+              {/* Per-course task breakdown */}
+              {courses.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  {courses.slice(0, 4).map(course => {
+                    const courseTasks = tasks.filter(t => (t.courseId?._id ?? t.courseId) === course._id);
+                    const doneCnt = courseTasks.filter(t => t.state === 'DONE').length;
+                    const pct = courseTasks.length === 0 ? 0 : Math.round((doneCnt / courseTasks.length) * 100);
+                    return (
+                      <div key={course._id} className="space-y-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-muted-foreground truncate max-w-[200px]">{course.name}</span>
+                          <span className="font-medium">{doneCnt}/{courseTasks.length}</span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                          <div className="h-full rounded-full bg-primary/60 transition-all duration-500"
+                            style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </motion.div>
+
+            {/* Upcoming deadlines */}
+            <motion.div custom={6} initial="hidden" animate="visible" variants={fadeUp}
+              className="rounded-xl border border-border bg-card shadow-sm p-6 flex flex-col space-y-4">
+              <div className="flex items-center gap-2 border-b border-border pb-3">
+                <CalendarClock className="w-4 h-4 text-primary" />
+                <h3 className="font-semibold leading-none tracking-tight">Upcoming</h3>
+              </div>
+              {upcoming.length === 0 ? (
+                <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground text-center py-6">
+                  No upcoming tasks
+                </div>
+              ) : (
+                <div className="space-y-3 overflow-y-auto">
+                  {upcoming.map(task => {
+                    const rel = formatRelativeDate(task.deadline);
+                    const isOverdue = new Date(task.deadline) < now;
+                    return (
+                      <div key={task._id}
+                        className="flex items-start gap-3 border-b border-border/50 pb-3 last:border-0 last:pb-0">
+                        <div className={`mt-0.5 w-2 h-2 rounded-full shrink-0 ${isOverdue ? 'bg-destructive' : 'bg-primary'}`} />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">{task.title}</p>
+                          <p className={`text-xs mt-0.5 ${isOverdue ? 'text-destructive' : 'text-muted-foreground'}`}>
+                            {rel} · {task.courseId?.name ?? '—'}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </motion.div>
           </div>
-        </FadeContent>
-      </div>
+        </>
+      )}
     </div>
   );
 }

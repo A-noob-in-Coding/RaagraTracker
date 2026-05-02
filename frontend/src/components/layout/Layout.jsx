@@ -1,18 +1,25 @@
-import { Link, Outlet, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Calendar as CalendarIcon, BookOpen, CheckSquare, RefreshCw, User, Sun, Moon } from 'lucide-react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { LayoutDashboard, Calendar as CalendarIcon, BookOpen, CheckSquare, RefreshCw, User, Sun, Moon, LogOut, HelpCircle } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
+import { useAuth } from '../../context/AuthContext';
+import OnboardingModal, { useOnboarding } from '../ui/OnboardingModal';
 
 const navItems = [
   { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-  { name: 'Calendar', path: '/calendar', icon: CalendarIcon },
-  { name: 'Courses', path: '/courses', icon: BookOpen },
-  { name: 'Tasks', path: '/tasks', icon: CheckSquare },
-  { name: 'Sync GCR', path: '/sync-gcr', icon: RefreshCw },
+  { name: 'Calendar',  path: '/calendar',  icon: CalendarIcon },
+  { name: 'Courses',   path: '/courses',   icon: BookOpen },
+  { name: 'Tasks',     path: '/tasks',     icon: CheckSquare },
+  { name: 'Sync GCR',  path: '/sync-gcr',  icon: RefreshCw },
 ];
 
 export default function Layout() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { isDark, setIsDark } = useTheme();
+  const { user, logout } = useAuth();
+  const { open: tourOpen, dismiss: dismissTour, reopen: reopenTour } = useOnboarding();
+
+  const handleLogout = () => { logout(); navigate('/login'); };
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-background">
@@ -24,10 +31,10 @@ export default function Layout() {
             <span className="drop-shadow-md">Raagra Tracker</span>
           </div>
         </div>
-        <nav className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
+        <nav className="flex-1 overflow-y-auto px-4 py-4 space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path || (location.pathname === '/' && item.path === '/dashboard');
+            const isActive = location.pathname === item.path;
             return (
               <Link
                 key={item.path}
@@ -35,7 +42,7 @@ export default function Layout() {
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-md transition-colors ${isActive
                   ? 'bg-primary text-primary-foreground font-medium'
                   : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-                  }`}
+                }`}
               >
                 <Icon className="w-5 h-5" />
                 <span>{item.name}</span>
@@ -43,51 +50,71 @@ export default function Layout() {
             );
           })}
         </nav>
+        {/* User + Logout at bottom of sidebar */}
+        <div className="border-t px-4 py-3 flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium truncate">{user?.name}</p>
+            <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="h-8 w-8 flex items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+            title="Log out"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
       </aside>
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col overflow-hidden">
-        {/* Header */}
         <header className="h-16 flex items-center justify-between px-6 border-b bg-card shadow-sm z-10">
           <div className="flex items-center gap-2 md:hidden text-foreground">
             <BookOpen className="h-5 w-5 text-primary drop-shadow-md" />
             <h1 className="text-lg font-bold tracking-tight drop-shadow-md">Raagra Tracker</h1>
           </div>
-          <div className="hidden md:block"></div>
+          <div className="hidden md:block" />
           <div className="flex items-center gap-3">
-            {/* Desktop: slider-style pill toggle */}
+            {/* Theme toggle — pill on desktop */}
             <button
               onClick={() => setIsDark(!isDark)}
-              className={`hidden md:inline-flex relative h-8 w-14 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${isDark ? 'bg-primary' : 'bg-muted'}`}
-              aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className={`hidden md:inline-flex relative h-8 w-14 items-center rounded-full transition-colors ${isDark ? 'bg-primary' : 'bg-muted'}`}
+              aria-label="Toggle theme"
             >
               <span className={`absolute flex h-6 w-6 items-center justify-center rounded-full bg-background shadow-md transition-transform duration-300 ${isDark ? 'translate-x-7' : 'translate-x-1'}`}>
                 {isDark ? <Moon className="w-3.5 h-3.5 text-primary" /> : <Sun className="w-3.5 h-3.5 text-amber-500" />}
               </span>
             </button>
-            {/* Mobile: simple icon button */}
-            <button
-              onClick={() => setIsDark(!isDark)}
-              className="md:hidden h-9 w-9 flex items-center justify-center rounded-full bg-secondary hover:bg-secondary/80 transition-colors"
-              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            >
-              {isDark ? <Sun className="w-4 h-4 text-secondary-foreground" /> : <Moon className="w-4 h-4 text-secondary-foreground" />}
+            {/* Mobile icon */}
+            <button onClick={() => setIsDark(!isDark)} className="md:hidden h-9 w-9 flex items-center justify-center rounded-full bg-secondary hover:bg-secondary/80 transition-colors">
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
-            <Link
-              to="/profile"
-              className="h-9 w-9 flex items-center justify-center rounded-full bg-secondary hover:bg-secondary/80 transition-colors"
-              title="Profile"
+            {/* Tour / Help button */}
+            <button
+              id="layout-tour-btn"
+              onClick={reopenTour}
+              className="h-9 w-9 flex items-center justify-center rounded-full bg-secondary hover:bg-primary/20 hover:text-primary transition-colors"
+              title="Feature tour"
             >
+              <HelpCircle className="w-5 h-5 text-secondary-foreground" />
+            </button>
+            <Link to="/profile" className="h-9 w-9 flex items-center justify-center rounded-full bg-secondary hover:bg-secondary/80 transition-colors" title="Profile">
               <User className="w-5 h-5 text-secondary-foreground" />
             </Link>
+            {/* Mobile logout */}
+            <button onClick={handleLogout} className="md:hidden h-9 w-9 flex items-center justify-center rounded-full bg-secondary hover:bg-destructive/20 transition-colors" title="Log out">
+              <LogOut className="w-4 h-4 text-secondary-foreground" />
+            </button>
           </div>
         </header>
 
-        {/* Main View Area */}
         <main className="flex-1 overflow-y-auto p-6 bg-muted/20">
           <Outlet />
         </main>
       </div>
+
+      {/* Onboarding tour modal */}
+      <OnboardingModal open={tourOpen} onDismiss={dismissTour} />
     </div>
   );
 }

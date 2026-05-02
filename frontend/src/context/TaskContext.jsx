@@ -1,0 +1,90 @@
+import { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+
+const TaskContext = createContext(null);
+
+/**
+ * Global cache for tasks and courses.
+ * Re-fetches whenever the authenticated user changes (login / account switch).
+ * Resets to empty on logout so stale data is never shown.
+ * Exposes mutators so pages can keep the cache consistent without re-fetching.
+ */
+export function TaskProvider({ children }) {
+  const { user } = useAuth();
+
+  const [rawTasks, setRawTasks] = useState([]);
+  const [courses, setCourses] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error,   setError]   = useState('');
+
+  const fetchingRef = useRef(false);
+
+  const fetchAll = useCallback(async (force = false) => {
+    if (fetchingRef.current) return;   // already in flight
+
+    fetchingRef.current = true;
+    setLoading(true);
+    setError('');
+    try {
+      const [tasksRes, coursesRes] = await Promise.all([
+        api.get('/tasks'),
+        api.get('/courses'),
+      ]);
+      setRawTasks(tasksRes.data.tasks   ?? []);
+      setCourses(coursesRes.data.courses ?? []);
+    } catch {
+      setError('Failed to load data.');
+    } finally {
+      fetchingRef.current = false;
+      setLoading(false);
+    }
+  }, []);
+
+  // Re-fetch whenever the logged-in user changes.
+  // This handles:
+  //   • Fresh login  (user: null → user object) — triggers a fetch
+  //   • Logout       (user: object → null)      — resets to empty
+  //   • Account switch                           — fetches new user's data
+  useEffect(() => {
+    if (!user) {
+      // Logged out — clear stale data immediately
+      setRawTasks([]);
+      setCourses([]);
+      setError('');
+      return;
+    }
+    fetchAll();
+  }, [user, fetchAll]);
+
+  // Exposed mutators — pages call these to keep cache consistent
+  const addTask    = useCallback((task)    => setRawTasks(p => [task, ...p]), []);
+  const updateTask = useCallback((updated) => setRawTasks(p => p.map(t => t._id === updated._id ? updated : t)), []);
+  const removeTask = useCallback((id)      => setRawTasks(p => p.filter(t => t._id !== id)), []);
+  const updateCourseLocal = useCallback((updated) => setCourses(p => p.map(c => c._id === updated._id ? updated : c)), []);
+
+  const tasks = useMemo(() => {
+    const visibleCourseIds = new Set(courses.filter(c => c.isVisible !== false).map(c => c._id));
+    return rawTasks.filter(t => visibleCourseIds.has(t.courseId?._id || t.courseId));
+  }, [rawTasks, courses]);
+
+  const value = useMemo(() => ({
+    tasks, setTasks: setRawTasks,
+    courses, setCourses,
+    loading, error,
+    refresh: () => fetchAll(true),
+    addTask, updateTask, removeTask, updateCourseLocal,
+  }), [tasks, courses, loading, error, fetchAll, addTask, updateTask, removeTask, updateCourseLocal]);
+
+  return (
+    <TaskContext.Provider value={value}>
+      {children}
+    </TaskContext.Provider>
+  );
+}
+
+export function useTask() {
+  const ctx = useContext(TaskContext);
+  if (!ctx) throw new Error('useTask must be used inside <TaskProvider>');
+  return ctx;
+}

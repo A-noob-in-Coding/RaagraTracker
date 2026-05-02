@@ -1,4 +1,6 @@
-import mongoose from "mongoose"
+const mongoose = require("mongoose");
+
+const COURSE_STATES = ["ACTIVE", "ARCHIVED", "PROVISIONED", "DECLINED", "SUSPENDED"];
 
 const courseSchema = new mongoose.Schema(
   {
@@ -12,7 +14,7 @@ const courseSchema = new mongoose.Schema(
       default: null, // null for manually created courses
     },
 
-    // --- Core display fields (GCR-aligned) ---
+    // --- Core display fields ---
     name: {
       type: String,
       required: true,
@@ -21,15 +23,25 @@ const courseSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
-    subject: {
+    description: {
       type: String,
       default: null,
     },
 
-
+    // --- State & links ---
+    courseState: {
+      type: String,
+      enum: [...COURSE_STATES, null],
+      default: "ACTIVE",
+    },
     alternateLink: {
-      type: String, // Direct GCR URL (read-only from GCR)
+      type: String,
       default: null,
+    },
+
+    isVisible: {
+      type: Boolean,
+      default: true,
     },
 
     // --- GCR Timestamps ---
@@ -43,8 +55,12 @@ const courseSchema = new mongoose.Schema(
     },
   },
   {
-    timestamps: true, // auto-manages createdAt & updatedAt
+    timestamps: true,
   }
 );
+
+// Index: unique per user+gcrId pair (sparse allows multiple null gcrIds)
+courseSchema.index({ userId: 1, gcrId: 1 }, { unique: true, sparse: true });
+courseSchema.index({ userId: 1, courseState: 1 });
 
 module.exports = mongoose.model("Course", courseSchema);

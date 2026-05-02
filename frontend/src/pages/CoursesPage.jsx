@@ -1,171 +1,179 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import FadeContent from '../components/ui/FadeContent';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
+  Dialog, DialogContent, DialogDescription, DialogFooter,
+  DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import {
+  Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle,
 } from '@/components/ui/card';
-import { BookOpen, Plus, Trash2, ExternalLink, Users, Hash, AlertCircle } from 'lucide-react';
-
-// GCR CourseState enum values
-const COURSE_STATES = {
-  ACTIVE: 'ACTIVE',
-  ARCHIVED: 'ARCHIVED',
-  PROVISIONED: 'PROVISIONED',
-  DECLINED: 'DECLINED',
-};
+import { BookOpen, Plus, Trash2, ExternalLink, AlertCircle, Loader2, Pencil, X } from 'lucide-react';
+import api from '@/lib/api';
 
 const STATE_BADGE_VARIANT = {
-  ACTIVE: 'default',
-  ARCHIVED: 'secondary',
-  PROVISIONED: 'outline',
-  DECLINED: 'destructive',
+  ACTIVE: 'default', ARCHIVED: 'secondary', PROVISIONED: 'outline', DECLINED: 'destructive',
 };
-
-// Sample data modelled exactly on GCR Course resource:
-// https://developers.google.com/classroom/reference/rest/v1/courses
-const INITIAL_COURSES = [
-  {
-    id: 'course-001',
-    name: 'Data Structures & Algorithms',
-    section: 'CS-301 / Section A',
-    descriptionHeading: 'Core CS Course',
-    description: 'Covers fundamental data structures (arrays, linked lists, trees, graphs) and algorithmic paradigms.',
-    room: 'Lab 4-B',
-    ownerId: 'dr.ali@university.edu',
-    enrollmentCode: 'xk9a2b',
-    courseState: COURSE_STATES.ACTIVE,
-    alternateLink: 'https://classroom.google.com/c/001',
-    subject: 'Computer Science',
-    creationTime: '2026-01-15T09:00:00Z',
-    updateTime: '2026-03-01T10:00:00Z',
-  },
-  {
-    id: 'course-002',
-    name: 'Database Systems',
-    section: 'CS-402 / Section B',
-    descriptionHeading: 'Advanced DB Course',
-    description: 'Relational models, SQL, normalization, indexing, transactions, and NoSQL databases.',
-    room: 'Room 301',
-    ownerId: 'prof.nadia@university.edu',
-    enrollmentCode: 'db4820',
-    courseState: COURSE_STATES.ACTIVE,
-    alternateLink: 'https://classroom.google.com/c/002',
-    subject: 'Computer Science',
-    creationTime: '2026-01-15T09:00:00Z',
-    updateTime: '2026-03-05T11:00:00Z',
-  },
-  {
-    id: 'course-003',
-    name: 'Software Engineering',
-    section: 'SE-401 / Section A',
-    descriptionHeading: 'SE Principles',
-    description: 'Agile, SDLC models, UML, design patterns, testing strategies, and project management.',
-    room: 'Room 205',
-    ownerId: 'prof.rizwan@university.edu',
-    enrollmentCode: 'se9912',
-    courseState: COURSE_STATES.ACTIVE,
-    alternateLink: 'https://classroom.google.com/c/003',
-    subject: 'Engineering',
-    creationTime: '2026-01-16T09:00:00Z',
-    updateTime: '2026-03-10T14:00:00Z',
-  },
-  {
-    id: 'course-004',
-    name: 'Calculus II',
-    section: 'MATH-202 / Section C',
-    descriptionHeading: 'Advanced Calculus',
-    description: 'Integration techniques, sequences, series, and multivariable calculus fundamentals.',
-    room: 'Block A / Room 101',
-    ownerId: 'dr.smith@university.edu',
-    enrollmentCode: 'math77',
-    courseState: COURSE_STATES.ARCHIVED,
-    alternateLink: 'https://classroom.google.com/c/004',
-    subject: 'Mathematics',
-    creationTime: '2025-09-01T09:00:00Z',
-    updateTime: '2025-12-20T09:00:00Z',
-  },
-];
-
 
 const EMPTY_FORM = {
-  name: '',
-  section: '',
-  descriptionHeading: '',
-  description: '',
-  room: '',
-  subject: '',
-  enrollmentCode: '',
+  name: '', section: '', description: '', courseState: 'ACTIVE',
 };
 
+const COURSE_STATES = ['ACTIVE', 'ARCHIVED', 'PROVISIONED'];
+
+// ── Defined at MODULE SCOPE so React never recreates it on re-render ──────────
+// (defining a component inside another component gives it a new identity every
+//  render, causing React to unmount+remount it and lose the focused input)
+function CourseFormFields({ values, onChange }) {
+  return (
+    <div className="grid gap-4 py-2">
+      <div className="grid gap-1.5">
+        <Label htmlFor="cf-name">Course Name <span className="text-destructive">*</span></Label>
+        <Input id="cf-name" placeholder="e.g. Data Structures & Algorithms" value={values.name}
+          onChange={e => onChange({ ...values, name: e.target.value })} />
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-1.5">
+          <Label>Section / Code</Label>
+          <Input placeholder="CS-301 / Section A" value={values.section}
+            onChange={e => onChange({ ...values, section: e.target.value })} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label>Status</Label>
+          <Select value={values.courseState} onValueChange={v => onChange({ ...values, courseState: v })}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {COURSE_STATES.map(s => (
+                <SelectItem key={s} value={s} label={s.charAt(0) + s.slice(1).toLowerCase()}>
+                  {s.charAt(0) + s.slice(1).toLowerCase()}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div className="grid gap-1.5">
+        <Label>Description</Label>
+        <textarea rows={3}
+          className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+          placeholder="Brief description…" value={values.description}
+          onChange={e => onChange({ ...values, description: e.target.value })} />
+      </div>
+    </div>
+  );
+}
+
 export default function CoursesPage() {
-  const [courses, setCourses] = useState(INITIAL_COURSES);
+  const [courses, setCourses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [filterState, setFilterState] = useState('ALL');
   const [addOpen, setAddOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
 
-  // ── Derived lists ─────────────────────────────────────────────────────
+  // ── Edit state ──────────────────────────────────────────────────────────
+  const [editTarget, setEditTarget] = useState(null); // course object being edited
+  const [editForm, setEditForm] = useState(EMPTY_FORM);
+  const [editSaving, setEditSaving] = useState(false);
+
+  // ── Fetch courses ────────────────────────────────────────────────────────
+  const fetchCourses = useCallback(async () => {
+    setLoading(true); setError('');
+    try {
+      const { data } = await api.get('/courses');
+      setCourses(data.courses);
+    } catch {
+      setError('Failed to load courses.');
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { fetchCourses(); }, [fetchCourses]);
+
+  // ── Derived lists ────────────────────────────────────────────────────────
   const filtered = courses.filter((c) => {
-    const matchSearch =
-      c.name.toLowerCase().includes(search.toLowerCase()) ||
-      (c.section && c.section.toLowerCase().includes(search.toLowerCase())) ||
-      (c.subject && c.subject.toLowerCase().includes(search.toLowerCase()));
+    const q = search.toLowerCase();
+    const matchSearch = c.name.toLowerCase().includes(q) ||
+      (c.section && c.section.toLowerCase().includes(q)) ||
+      (c.description && c.description.toLowerCase().includes(q));
     const matchState = filterState === 'ALL' || c.courseState === filterState;
     return matchSearch && matchState;
   });
 
-  const activeCnt = courses.filter((c) => c.courseState === COURSE_STATES.ACTIVE).length;
-  const archivedCnt = courses.filter((c) => c.courseState === COURSE_STATES.ARCHIVED).length;
+  const activeCnt = courses.filter(c => c.courseState === 'ACTIVE').length;
+  const archivedCnt = courses.filter(c => c.courseState === 'ARCHIVED').length;
 
-  // ── Handlers ──────────────────────────────────────────────────────────
-  const handleAdd = () => {
+  // ── Handlers ─────────────────────────────────────────────────────────────
+  const handleAdd = async () => {
     if (!form.name.trim()) return;
-    const newCourse = {
-      id: `course-${Date.now()}`,
-      name: form.name.trim(),
-      section: form.section.trim(),
-      descriptionHeading: form.descriptionHeading.trim(),
-      description: form.description.trim(),
-      room: form.room.trim(),
-      subject: form.subject.trim(),
-      enrollmentCode: form.enrollmentCode.trim(),
-      ownerId: 'me',
-      courseState: COURSE_STATES.ACTIVE,
-      alternateLink: '',
-      creationTime: new Date().toISOString(),
-      updateTime: new Date().toISOString(),
-    };
-    setCourses((prev) => [newCourse, ...prev]);
-    setForm(EMPTY_FORM);
-    setAddOpen(false);
+    setSaving(true);
+    try {
+      const { data } = await api.post('/courses', {
+        name: form.name.trim(),
+        section: form.section.trim() || undefined,
+        description: form.description.trim() || undefined,
+        courseState: form.courseState,
+      });
+      setCourses(prev => [data.course, ...prev]);
+      setForm(EMPTY_FORM);
+      setAddOpen(false);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to create course.');
+    } finally { setSaving(false); }
   };
 
-  const handleDelete = (id) => {
-    setCourses((prev) => prev.filter((c) => c.id !== id));
-    setDeleteTarget(null);
+  const openEdit = (course) => {
+    setEditTarget(course);
+    setEditForm({
+      name: course.name || '',
+      section: course.section || '',
+      description: course.description || '',
+      courseState: course.courseState || 'ACTIVE',
+    });
   };
+
+  const handleEdit = async () => {
+    if (!editForm.name.trim() || !editTarget) return;
+    setEditSaving(true);
+    try {
+      const { data } = await api.put(`/courses/${editTarget._id}`, {
+        name: editForm.name.trim(),
+        section: editForm.section.trim() || undefined,
+        description: editForm.description.trim() || undefined,
+        courseState: editForm.courseState,
+      });
+      setCourses(prev => prev.map(c => c._id === editTarget._id ? data.course : c));
+      setEditTarget(null);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to update course.');
+    } finally { setEditSaving(false); }
+  };
+
+  const handleDelete = async (id) => {
+    setDeleting(true);
+    try {
+      await api.delete(`/courses/${id}`);
+      setCourses(prev => prev.filter(c => c._id !== id));
+      setDeleteTarget(null);
+    } catch {
+      setError('Failed to delete course.');
+    } finally { setDeleting(false); }
+  };
+
+  // CourseFormFields is defined at module scope above — see the comment there.
 
   return (
     <div className="space-y-6">
-      {/* ── Header ────────────────────────────────────────────────────── */}
+      {/* Header */}
       <FadeContent duration={0.6} yOffset={10}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -175,97 +183,44 @@ export default function CoursesPage() {
             </p>
           </div>
 
-          {/* Add Course Dialog */}
           <Dialog open={addOpen} onOpenChange={setAddOpen}>
             <DialogTrigger asChild>
-              <Button className="gap-2 shrink-0">
-                <Plus className="w-4 h-4" />
-                Add Course
-              </Button>
+              <Button className="gap-2 shrink-0"><Plus className="w-4 h-4" />Add Course</Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-[520px]">
               <DialogHeader>
                 <DialogTitle>Add New Course</DialogTitle>
-                <DialogDescription>
-                  Manually add a course. Fields match the Google Classroom course structure for seamless GCR sync.
-                </DialogDescription>
+                <DialogDescription>Manually add a course. Fields match the Google Classroom course structure.</DialogDescription>
               </DialogHeader>
-
-              <div className="grid gap-4 py-2">
-                <div className="grid gap-1.5">
-                  <Label htmlFor="name">Course Name <span className="text-destructive">*</span></Label>
-                  <Input id="name" placeholder="e.g. Data Structures & Algorithms" value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })} />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="section">Section / Code</Label>
-                    <Input id="section" placeholder="CS-301 / Section A" value={form.section}
-                      onChange={(e) => setForm({ ...form, section: e.target.value })} />
-                  </div>
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="subject">Subject</Label>
-                    <Input id="subject" placeholder="Computer Science" value={form.subject}
-                      onChange={(e) => setForm({ ...form, subject: e.target.value })} />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="room">Room</Label>
-                    <Input id="room" placeholder="Lab 4-B" value={form.room}
-                      onChange={(e) => setForm({ ...form, room: e.target.value })} />
-                  </div>
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="enrollmentCode">Enrollment Code</Label>
-                    <Input id="enrollmentCode" placeholder="abc123" value={form.enrollmentCode}
-                      onChange={(e) => setForm({ ...form, enrollmentCode: e.target.value })} />
-                  </div>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="descriptionHeading">Description Heading</Label>
-                  <Input id="descriptionHeading" placeholder="e.g. Core CS Course" value={form.descriptionHeading}
-                    onChange={(e) => setForm({ ...form, descriptionHeading: e.target.value })} />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="description">Description</Label>
-                  <textarea
-                    id="description"
-                    rows={3}
-                    className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none"
-                    placeholder="Brief description of the course content…"
-                    value={form.description}
-                    onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  />
-                </div>
-              </div>
-
+              <CourseFormFields values={form} onChange={setForm} />
               <DialogFooter>
                 <Button variant="outline" onClick={() => { setForm(EMPTY_FORM); setAddOpen(false); }}>Cancel</Button>
-                <Button onClick={handleAdd} disabled={!form.name.trim()}>Add Course</Button>
+                <Button onClick={handleAdd} disabled={!form.name.trim() || saving}>
+                  {saving ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving…</> : 'Add Course'}
+                </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
         </div>
       </FadeContent>
 
-      {/* ── Search + Filter ───────────────────────────────────────────── */}
+      {/* Error */}
+      {error && (
+        <div className="rounded-md bg-destructive/10 border border-destructive/30 px-4 py-3 text-sm text-destructive flex items-center justify-between">
+          {error}
+          <button onClick={() => setError('')} className="ml-4 shrink-0"><X className="w-4 h-4" /></button>
+        </div>
+      )}
+
+      {/* Search + Filter */}
       <FadeContent duration={0.6} delay={0.1} yOffset={10}>
         <div className="flex flex-col sm:flex-row gap-3">
-          <Input
-            placeholder="Search by name, section, or subject…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="max-w-sm"
-          />
+          <Input placeholder="Search by name or section…" value={search}
+            onChange={e => setSearch(e.target.value)} className="max-w-sm" />
           <div className="flex gap-2">
-            {['ALL', 'ACTIVE', 'ARCHIVED'].map((s) => (
-              <Button
-                key={s}
-                size="sm"
-                variant={filterState === s ? 'default' : 'outline'}
-                onClick={() => setFilterState(s)}
-                className="capitalize text-xs"
-              >
+            {['ALL', 'ACTIVE', 'ARCHIVED'].map(s => (
+              <Button key={s} size="sm" variant={filterState === s ? 'default' : 'outline'}
+                onClick={() => setFilterState(s)} className="capitalize text-xs">
                 {s === 'ALL' ? 'All' : s.charAt(0) + s.slice(1).toLowerCase()}
               </Button>
             ))}
@@ -273,84 +228,63 @@ export default function CoursesPage() {
         </div>
       </FadeContent>
 
-      {/* ── Course Cards ──────────────────────────────────────────────── */}
+      {/* Course Cards */}
       <FadeContent duration={0.7} delay={0.15} yOffset={15}>
-        {filtered.length === 0 ? (
+        {loading ? (
+          <div className="flex items-center justify-center py-24 text-muted-foreground gap-3">
+            <Loader2 className="w-8 h-8 animate-spin opacity-50" />
+            <span className="text-sm">Loading courses…</span>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-center text-muted-foreground gap-3">
             <BookOpen className="w-10 h-10 opacity-30" />
             <p className="text-sm">No courses found. Try adjusting your filters or add a new course.</p>
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((course, idx) => (
-              <Card
-                key={course.id}
-                className="flex flex-col transition-shadow hover:shadow-md"
-              >
+            {filtered.map(course => (
+              <Card key={course._id} className="flex flex-col transition-shadow hover:shadow-md">
                 <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                  <div className="flex items-start gap-2">
+                    {/* Title + section: flex-1 min-w-0 are both required for truncate to work in flex */}
+                    <div className="flex-1 min-w-0">
                       <CardTitle className="text-base leading-snug truncate">{course.name}</CardTitle>
-                      {course.section && (
-                        <CardDescription className="mt-0.5 text-xs truncate">{course.section}</CardDescription>
-                      )}
+                      {course.section && <CardDescription className="mt-0.5 text-xs truncate">{course.section}</CardDescription>}
                     </div>
-                    <Badge variant={STATE_BADGE_VARIANT[course.courseState] || 'outline'} className="shrink-0 text-[10px] uppercase">
+                    {/* Badge: flex-none keeps it at its natural size and pushes it to the right */}
+                    <Badge variant={STATE_BADGE_VARIANT[course.courseState] || 'outline'} className="flex-none text-[10px] uppercase mt-px">
                       {course.courseState}
                     </Badge>
                   </div>
                 </CardHeader>
-
-                <CardContent className="flex-1 space-y-3 text-sm">
-                  {course.descriptionHeading && (
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                      {course.descriptionHeading}
-                    </p>
-                  )}
+                <CardContent className="flex-1 space-y-2 text-sm">
                   {course.description && (
-                    <p className="text-muted-foreground text-xs leading-relaxed line-clamp-3">
-                      {course.description}
-                    </p>
+                    <p className="text-muted-foreground text-xs leading-relaxed line-clamp-3">{course.description}</p>
                   )}
-
-                  <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground pt-1">
-                    {course.room && (
-                      <span className="flex items-center gap-1">
-                        <Users className="w-3 h-3" /> {course.room}
-                      </span>
-                    )}
-                    {course.subject && (
-                      <span className="flex items-center gap-1">
-                        <BookOpen className="w-3 h-3" /> {course.subject}
-                      </span>
-                    )}
-                    {course.enrollmentCode && (
-                      <span className="flex items-center gap-1">
-                        <Hash className="w-3 h-3" /> {course.enrollmentCode}
-                      </span>
-                    )}
-                  </div>
                 </CardContent>
-
                 <CardFooter className="p-4 border-t border-border/50 gap-2 flex-wrap mt-auto bg-muted/10">
                   {course.alternateLink && (
                     <Button variant="outline" size="sm" className="h-8 px-3" asChild>
-                      <a href={course.alternateLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 flex-nowrap">
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                        <span className="whitespace-nowrap text-xs font-medium">Open in GCR</span>
+                      <a href={course.alternateLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5">
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span className="text-xs font-medium">Open in GCR</span>
                       </a>
                     </Button>
                   )}
-                  <div className="ml-auto">
-                    {/* Delete Confirm Dialog */}
-                    <Dialog open={deleteTarget === course.id} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+                  <div className="ml-auto flex items-center gap-1">
+                    {/* Edit */}
+                    <Button variant="ghost" size="icon"
+                      className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
+                      onClick={() => openEdit(course)}>
+                      <Pencil className="w-4 h-4" />
+                    </Button>
+
+                    {/* Delete */}
+                    <Dialog open={deleteTarget === course._id} onOpenChange={open => !open && setDeleteTarget(null)}>
                       <DialogTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
+                        <Button variant="ghost" size="icon"
                           className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                          onClick={() => setDeleteTarget(course.id)}
-                        >
+                          onClick={() => setDeleteTarget(course._id)}>
                           <Trash2 className="w-4 h-4" />
                         </Button>
                       </DialogTrigger>
@@ -361,12 +295,14 @@ export default function CoursesPage() {
                             <DialogTitle>Remove Course</DialogTitle>
                           </div>
                           <DialogDescription className="pt-1">
-                            Are you sure you want to remove <strong>{course.name}</strong>? This only removes it from your planner — it won't affect your Google Classroom enrollment.
+                            Remove <strong>{course.name}</strong>? This will also delete all its tasks.
                           </DialogDescription>
                         </DialogHeader>
                         <DialogFooter className="gap-2">
                           <Button variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
-                          <Button variant="destructive" onClick={() => handleDelete(course.id)}>Remove</Button>
+                          <Button variant="destructive" onClick={() => handleDelete(course._id)} disabled={deleting}>
+                            {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Remove'}
+                          </Button>
                         </DialogFooter>
                       </DialogContent>
                     </Dialog>
@@ -377,6 +313,23 @@ export default function CoursesPage() {
           </div>
         )}
       </FadeContent>
+
+      {/* Edit Course Dialog (rendered outside card loop to avoid nesting issues) */}
+      <Dialog open={!!editTarget} onOpenChange={open => !open && setEditTarget(null)}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>Edit Course</DialogTitle>
+            <DialogDescription>Update the details for this course.</DialogDescription>
+          </DialogHeader>
+          <CourseFormFields values={editForm} onChange={setEditForm} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditTarget(null)}>Cancel</Button>
+            <Button onClick={handleEdit} disabled={!editForm.name.trim() || editSaving}>
+              {editSaving ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving…</> : 'Save Changes'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

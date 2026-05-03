@@ -2,9 +2,16 @@ const Course = require("../models/Course");
 const Task = require("../models/Task");
 
 // GET /api/courses
+// Query params:
+//   ?state=ACTIVE|ARCHIVED|...   — filter by courseState
+//   ?includeHidden=true          — include courses with isVisible=false (for GCR page)
 async function getCourses(req, res) {
   const filter = { userId: req.user.id };
   if (req.query.state) filter.courseState = req.query.state;
+  // By default, exclude hidden courses; GCR page passes ?includeHidden=true
+  if (req.query.includeHidden !== "true") {
+    filter.isVisible = { $ne: false };
+  }
 
   const courses = await Course.find(filter).sort({ createdAt: -1 });
   return res.json({ success: true, count: courses.length, courses });

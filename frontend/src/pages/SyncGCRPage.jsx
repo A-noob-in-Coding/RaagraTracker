@@ -5,6 +5,7 @@ import FadeContent from '../components/ui/FadeContent';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { useTask } from '@/context/TaskContext';
+import { useNotifications } from '@/context/NotificationContext';
 import { Checkbox } from '@/components/ui/checkbox';
 import api from '@/lib/api';
 
@@ -22,16 +23,22 @@ function GoogleIcon({ className = 'w-5 h-5' }) {
 
 export default function SyncGCRPage() {
   const { connectGcr, disconnectGcr, getGcrStatus } = useAuth();
-  const { refresh, courses, updateCourseLocal } = useTask();
+  const { refresh, allCourses, updateCourseLocal } = useTask();
+  const { refresh: refreshNotifications } = useNotifications();
+
+  // Only show GCR-synced courses (those with a gcrId) on this page
+  const gcrCourses = allCourses.filter(c => c.gcrId);
 
   const handleToggleCourse = async (courseId, nextVisible) => {
-    const course = courses.find(c => c._id === courseId);
+    const course = allCourses.find(c => c._id === courseId);
     if (!course) return;
     
     // Optimistic update
     updateCourseLocal({ ...course, isVisible: nextVisible });
     try {
       await api.put(`/courses/${courseId}`, { isVisible: nextVisible });
+      // Refresh notifications so hidden-course tasks are removed from notification badge
+      refreshNotifications();
     } catch (err) {
       // Revert on error
       updateCourseLocal({ ...course, isVisible: !nextVisible });
@@ -251,19 +258,19 @@ export default function SyncGCRPage() {
         </div>
       </FadeContent>
 
-      {/* Courses Visibility Filter Section */}
-      {courses.length > 0 && (
+      {/* Courses Visibility Filter Section — GCR courses only */}
+      {gcrCourses.length > 0 && (
         <FadeContent blur={false} duration={0.6} delay={0.3} yOffset={30}>
           <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 space-y-4">
             <div>
               <h3 className="text-lg font-semibold">Tracked Courses</h3>
               <p className="text-sm text-muted-foreground mt-1">
-                Select which courses you want to track. Tasks from unselected courses will be hidden across the app.
+                Select which Google Classroom courses you want to track. Tasks from unselected courses will be hidden across the app.
               </p>
             </div>
             
             <div className="grid gap-3 sm:grid-cols-2 mt-4">
-              {courses.map((course) => (
+              {gcrCourses.map((course) => (
                 <div key={course._id} className="flex items-start space-x-3 p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition-colors">
                   <Checkbox 
                     id={`course-${course._id}`}

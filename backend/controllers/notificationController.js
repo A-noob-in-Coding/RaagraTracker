@@ -74,11 +74,11 @@ async function getNotifications(req, res) {
     userId,
     state: { $nin: ["DONE", "DELETED"] },
     deadline: { $ne: null },
-  }).populate("courseId", "name courseState");
+  }).populate("courseId", "name courseState isVisible");
 
-  // Filter out tasks from archived courses
+  // Filter out tasks from archived or hidden courses
   const activeTasks = tasks.filter(
-    (t) => t.courseId && t.courseId.courseState !== "ARCHIVED"
+    (t) => t.courseId && t.courseId.courseState !== "ARCHIVED" && t.courseId.isVisible !== false
   );
 
   // 2. Upsert notifications for each qualifying task

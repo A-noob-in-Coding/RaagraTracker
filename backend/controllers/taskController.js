@@ -11,11 +11,11 @@ async function getTasks(req, res) {
   if (req.query.upcoming === "true") filter.deadline = { $gte: new Date() };
 
   const tasks = await Task.find(filter)
-    .populate("courseId", "name section subject courseState")
+    .populate("courseId", "name section subject courseState isVisible")
     .sort({ deadline: 1 });
 
-  // Filter out tasks that belong to archived courses
-  const filteredTasks = tasks.filter(t => t.courseId && t.courseId.courseState !== 'ARCHIVED');
+  // Filter out tasks that belong to archived or hidden courses
+  const filteredTasks = tasks.filter(t => t.courseId && t.courseId.courseState !== 'ARCHIVED' && t.courseId.isVisible !== false);
 
   return res.json({ success: true, count: filteredTasks.length, tasks: filteredTasks });
 }

@@ -115,6 +115,37 @@ One document per task/assignment per user. Mirrors GCR `CourseWork` resource.
 
 ---
 
+### 4. `notifications`
+
+One document per deadline-alert per task per user. Auto-generated when tasks approach their deadlines.
+
+```js
+{
+  _id:       ObjectId,            // MongoDB auto-generated
+  userId:    ObjectId,            // [Required] ref → users._id
+  taskId:    ObjectId,            // [Required] ref → tasks._id
+  type:      String,              // [Required] Enum: DUE_IN_1_DAY | DUE_IN_2_DAYS | DUE_IN_3_DAYS | DUE_THIS_WEEK
+  title:     String,              // [Required] Short title e.g. "🔴 Due in 1 Day"
+  message:   String,              // [Required] Human-readable alert message
+  read:      Boolean,             // Default: false
+  alertAt:   Date,                // When notification became visible (default: now)
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+**Indexes:**
+- `{ userId: 1, createdAt: -1 }` — for fetching user's notifications newest-first
+- `{ userId: 1, taskId: 1, type: 1 }` — unique compound (prevents duplicate alerts)
+
+**Design notes:**
+- Notifications are **upserted** on each poll: the `type` field acts as a tier (one notification per tier per task).
+- When a task is marked DONE or deleted, its notifications are cleaned up automatically.
+- Only **upcoming** deadlines generate notifications. Overdue tasks do not.
+- `type` urgency tiers: `DUE_IN_1_DAY` (< 24h) → `DUE_IN_2_DAYS` (< 48h) → `DUE_IN_3_DAYS` (< 72h) → `DUE_THIS_WEEK` (< 7d).
+
+---
+
 ## Relationships
 
 ```

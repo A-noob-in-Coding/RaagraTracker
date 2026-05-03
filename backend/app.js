@@ -9,6 +9,7 @@ const courseRoutes = require("./routes/courses");
 const taskRoutes = require("./routes/tasks");
 const gcrRoutes = require("./routes/gcr");
 const otpRoutes = require("./routes/otp");
+const notificationRoutes = require("./routes/notifications");
 
 connectDB();
 
@@ -39,6 +40,7 @@ app.use("/api/courses", courseRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/gcr", gcrRoutes);
 app.use("/api/otp", otpRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 // Health check
 app.get("/", (req, res) => res.json({ status: "ok" }));

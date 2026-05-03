@@ -3,6 +3,7 @@ import { LayoutDashboard, Calendar as CalendarIcon, BookOpen, CheckSquare, Refre
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import OnboardingModal, { useOnboarding } from '../ui/OnboardingModal';
+import NotificationPanel from '../ui/NotificationPanel';
 
 const navItems = [
   { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
@@ -89,6 +90,8 @@ export default function Layout() {
             <button onClick={() => setIsDark(!isDark)} className="md:hidden h-9 w-9 flex items-center justify-center rounded-full bg-secondary hover:bg-secondary/80 transition-colors">
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
+            {/* Notification bell */}
+            <NotificationPanel />
             {/* Tour / Help button */}
             <button
               id="layout-tour-btn"

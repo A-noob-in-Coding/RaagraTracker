@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   BookOpen, CheckCircle2, AlertCircle, Clock, Loader2,
-  CalendarClock, TrendingUp,
+  CalendarClock, TrendingUp, Bell, X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useTask } from '@/context/TaskContext';
+import { useNotifications } from '@/context/NotificationContext';
 
 const fadeUp = {
   hidden: { opacity: 0, y: 20 },
@@ -43,8 +44,15 @@ function formatRelativeDate(iso) {
 export default function DashboardPage() {
   const { user } = useAuth();
   const { tasks, courses, loading } = useTask();
+  const { notifications, markAsRead, dismiss } = useNotifications();
 
   const now = new Date();
+
+  // Urgent notifications for the alert banner (due within 1 day, unread only)
+  const urgentAlerts = useMemo(() =>
+    notifications.filter(n => !n.read && n.type === 'DUE_IN_1_DAY'),
+    [notifications]
+  );
 
   const stats = useMemo(() => {
     const pending = tasks.filter(t => t.state !== 'DONE');
@@ -81,6 +89,57 @@ export default function DashboardPage() {
           Here's a snapshot of your study progress.
         </p>
       </motion.div>
+
+      {/* Urgent Alerts Banner */}
+      <AnimatePresence>
+        {urgentAlerts.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.35, ease: 'easeOut' }}
+            className="space-y-2"
+          >
+            {urgentAlerts.slice(0, 3).map((alert, i) => (
+                <motion.div
+                  key={alert._id}
+                  initial={{ opacity: 0, x: -20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 20 }}
+                  transition={{ delay: i * 0.05, duration: 0.3 }}
+                  className="flex items-center gap-3 px-4 py-3 rounded-xl border shadow-sm transition-all
+                    bg-orange-500/10 border-orange-500/25 text-orange-600 dark:text-orange-400"
+                >
+                  <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-orange-500/15">
+                    <Bell className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{alert.message}</p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      onClick={() => markAsRead(alert._id)}
+                      className="h-7 px-2 text-xs font-medium rounded-md hover:bg-background/60 transition-colors"
+                    >
+                      Got it
+                    </button>
+                    <button
+                      onClick={() => dismiss(alert._id)}
+                      className="h-7 w-7 flex items-center justify-center rounded-md hover:bg-background/60 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </motion.div>
+              ))}
+            {urgentAlerts.length > 3 && (
+              <p className="text-xs text-muted-foreground pl-1">
+                +{urgentAlerts.length - 3} more urgent alerts — check the bell icon
+              </p>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Stat Cards */}
       {loading ? (

@@ -3,6 +3,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { ThemeProvider } from './context/ThemeContext'
 import { AuthProvider } from './context/AuthContext'
 import { TaskProvider } from './context/TaskContext'
+import { NotificationProvider } from './context/NotificationContext'
 import './index.css'
 import App from './App.jsx'
 import { GoogleOAuthProvider } from '@react-oauth/google';
@@ -15,7 +16,9 @@ createRoot(document.getElementById('root')).render(
       <ThemeProvider>
         <AuthProvider>
           <TaskProvider>
-            <App />
+            <NotificationProvider>
+              <App />
+            </NotificationProvider>
           </TaskProvider>
         </AuthProvider>
       </ThemeProvider>

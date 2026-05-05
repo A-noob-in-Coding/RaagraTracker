@@ -4,6 +4,7 @@ import { ThemeProvider } from './context/ThemeContext'
 import { AuthProvider } from './context/AuthContext'
 import { TaskProvider } from './context/TaskContext'
 import { NotificationProvider } from './context/NotificationContext'
+import { StudySessionProvider } from './context/StudySessionContext'
 import './index.css'
 import App from './App.jsx'
 import { GoogleOAuthProvider } from '@react-oauth/google';
@@ -16,9 +17,11 @@ createRoot(document.getElementById('root')).render(
       <ThemeProvider>
         <AuthProvider>
           <TaskProvider>
-            <NotificationProvider>
-              <App />
-            </NotificationProvider>
+            <StudySessionProvider>
+              <NotificationProvider>
+                <App />
+              </NotificationProvider>
+            </StudySessionProvider>
           </TaskProvider>
         </AuthProvider>
       </ThemeProvider>

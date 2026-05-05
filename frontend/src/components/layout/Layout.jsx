@@ -1,16 +1,17 @@
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Calendar as CalendarIcon, BookOpen, CheckSquare, RefreshCw, User, Sun, Moon, LogOut, HelpCircle } from 'lucide-react';
+import { LayoutDashboard, Calendar as CalendarIcon, BookOpen, CheckSquare, RefreshCw, User, Sun, Moon, LogOut, HelpCircle, Timer } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import OnboardingModal, { useOnboarding } from '../ui/OnboardingModal';
 import NotificationPanel from '../ui/NotificationPanel';
 
 const navItems = [
-  { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-  { name: 'Calendar',  path: '/calendar',  icon: CalendarIcon },
-  { name: 'Courses',   path: '/courses',   icon: BookOpen },
-  { name: 'Tasks',     path: '/tasks',     icon: CheckSquare },
-  { name: 'Sync GCR',  path: '/sync-gcr',  icon: RefreshCw },
+  { name: 'Dashboard',      path: '/dashboard',       icon: LayoutDashboard },
+  { name: 'Calendar',       path: '/calendar',        icon: CalendarIcon },
+  { name: 'Courses',        path: '/courses',         icon: BookOpen },
+  { name: 'Tasks',          path: '/tasks',           icon: CheckSquare },
+  { name: 'Study Sessions', path: '/study-sessions',  icon: Timer },
+  { name: 'Sync GCR',       path: '/sync-gcr',        icon: RefreshCw },
 ];
 
 export default function Layout() {

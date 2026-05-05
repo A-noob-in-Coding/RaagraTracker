@@ -10,6 +10,7 @@ import CoursesPage from './pages/CoursesPage'
 import TasksPage from './pages/TasksPage'
 import SyncGCRPage from './pages/SyncGCRPage'
 import ProfilePage from './pages/ProfilePage'
+import StudySessionPage from './pages/StudySessionPage'
 import { Loader2 } from 'lucide-react'
 import './index.css'
 
@@ -52,8 +53,9 @@ function App() {
           <Route path="/calendar"  element={<CalendarPage />} />
           <Route path="/courses"   element={<CoursesPage />} />
           <Route path="/tasks"     element={<TasksPage />} />
-          <Route path="/sync-gcr"  element={<SyncGCRPage />} />
-          <Route path="/profile"   element={<ProfilePage />} />
+          <Route path="/sync-gcr"       element={<SyncGCRPage />} />
+          <Route path="/study-sessions" element={<StudySessionPage />} />
+          <Route path="/profile"        element={<ProfilePage />} />
         </Route>
       </Routes>
     </div>

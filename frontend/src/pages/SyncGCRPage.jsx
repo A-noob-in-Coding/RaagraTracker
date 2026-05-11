@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { RefreshCw, CheckCircle2, AlertTriangle, Loader2, LogOut } from 'lucide-react';
+import { RefreshCw, CheckCircle2, AlertTriangle, Loader2, LogOut, Sparkles } from 'lucide-react';
 import { useGoogleLogin } from '@react-oauth/google';
 import FadeContent from '../components/ui/FadeContent';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { useTask } from '@/context/TaskContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { Checkbox } from '@/components/ui/checkbox';
 import api from '@/lib/api';
+import SuggestedTasksModal from '@/components/SuggestedTasksModal';
 
 // ── Google logo SVG ──────────────────────────────────────────────────────────
 function GoogleIcon({ className = 'w-5 h-5' }) {
@@ -32,12 +33,11 @@ export default function SyncGCRPage() {
   const handleToggleCourse = async (courseId, nextVisible) => {
     const course = allCourses.find(c => c._id === courseId);
     if (!course) return;
-    
+
     // Optimistic update
     updateCourseLocal({ ...course, isVisible: nextVisible });
     try {
       await api.put(`/courses/${courseId}`, { isVisible: nextVisible });
-      // Refresh notifications so hidden-course tasks are removed from notification badge
       refreshNotifications();
     } catch (err) {
       // Revert on error
@@ -46,12 +46,14 @@ export default function SyncGCRPage() {
     }
   };
 
-  const [connected, setConnected]     = useState(false);
+  const [connected, setConnected]         = useState(false);
   const [statusLoading, setStatusLoading] = useState(true);
-  const [connecting, setConnecting]   = useState(false);
-  const [syncing, setSyncing]         = useState(false);
-  const [result, setResult]           = useState(null);
-  const [error, setError]             = useState('');
+  const [connecting, setConnecting]       = useState(false);
+  const [syncing, setSyncing]             = useState(false);
+  const [extracting, setExtracting]       = useState(false);
+  const [suggestions, setSuggestions]     = useState(null); // null = closed, array = open
+  const [result, setResult]               = useState(null);
+  const [error, setError]                 = useState('');
 
   // ── Load connection status on mount ──────────────────────────────────────
   const refreshStatus = useCallback(async () => {
@@ -73,7 +75,10 @@ export default function SyncGCRPage() {
     scope: [
       'https://www.googleapis.com/auth/classroom.courses.readonly',
       'https://www.googleapis.com/auth/classroom.coursework.me.readonly',
+      'https://www.googleapis.com/auth/classroom.announcements.readonly',
     ].join(' '),
+    // Force the consent screen to show so users can grant any newly added scopes
+    prompt: 'consent',
 
     onSuccess: async (tokenResponse) => {
       setError('');
@@ -115,7 +120,7 @@ export default function SyncGCRPage() {
     try {
       const { data } = await api.post('/gcr/sync');
       setResult(data.stats);
-      await refresh(); // Force the TaskContext to re-fetch to see the new tasks/courses
+      await refresh();
     } catch (err) {
       const msg = err.response?.data?.message || 'Sync failed.';
       const code = err.response?.data?.code;
@@ -130,173 +135,222 @@ export default function SyncGCRPage() {
     }
   };
 
+  // ── Extract tasks from announcements via Gemini ───────────────────────────
+  const handleExtract = async () => {
+    setError('');
+    setExtracting(true);
+    try {
+      const { data } = await api.post('/gcr/extract-tasks');
+      setSuggestions(data.suggestions ?? []);
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to extract tasks from announcements.';
+      const code = err.response?.data?.code;
+      if (code === 'GCR_TOKEN_EXPIRED') {
+        setConnected(false);
+        setError('Your Google session has expired. Please reconnect your account.');
+      } else if (code === 'GCR_INSUFFICIENT_SCOPES') {
+        setError(
+          'Your connected Google account is missing the Classroom announcements permission. ' +
+          'Click Disconnect below, then reconnect and make sure to approve all requested permissions.'
+        );
+      } else {
+        setError(msg);
+      }
+    } finally {
+      setExtracting(false);
+    }
+  };
+
   return (
-    <div className="max-w-2xl mx-auto mt-12 space-y-6">
-      <FadeContent blur duration={0.6} yOffset={20}>
-        <div className="text-center space-y-2">
-          <h1 className="text-3xl font-bold tracking-tight">Sync with Google Classroom</h1>
-          <p className="text-muted-foreground text-lg">
-            Import your assignments and deadlines automatically.
-          </p>
-        </div>
-      </FadeContent>
+    <>
+      <div className="max-w-2xl mx-auto mt-12 space-y-6">
+        <FadeContent blur duration={0.6} yOffset={20}>
+          <div className="text-center space-y-2">
+            <h1 className="text-3xl font-bold tracking-tight">Sync with Google Classroom</h1>
+            <p className="text-muted-foreground text-lg">
+              Import your assignments and deadlines automatically.
+            </p>
+          </div>
+        </FadeContent>
 
-      <FadeContent blur={false} duration={0.6} delay={0.2} yOffset={30}>
-        <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-8 space-y-6">
+        <FadeContent blur={false} duration={0.6} delay={0.2} yOffset={30}>
+          <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-8 space-y-6">
 
-          {/* Status icon */}
-          <div className="flex justify-center">
-            {statusLoading ? (
-              <div className="w-16 h-16 rounded-full bg-secondary/20 flex items-center justify-center">
-                <Loader2 className="w-7 h-7 animate-spin text-muted-foreground" />
-              </div>
-            ) : (
-              <div className={`w-16 h-16 rounded-full flex items-center justify-center transition-colors duration-300 ${
-                connected ? 'bg-emerald-500/20' : 'bg-secondary/30'
-              }`}>
+            {/* Status icon */}
+            <div className="flex justify-center">
+              {statusLoading ? (
+                <div className="w-16 h-16 rounded-full bg-secondary/20 flex items-center justify-center">
+                  <Loader2 className="w-7 h-7 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className={`w-16 h-16 rounded-full flex items-center justify-center transition-colors duration-300 ${
+                  connected ? 'bg-emerald-500/20' : 'bg-secondary/30'
+                }`}>
+                  {connected
+                    ? <CheckCircle2 className="w-8 h-8 text-emerald-500" />
+                    : <RefreshCw className="w-8 h-8 text-primary/60" />}
+                </div>
+              )}
+            </div>
+
+            {/* Status text */}
+            <div className="text-center">
+              <h3 className="text-xl font-semibold mb-1">
+                {statusLoading
+                  ? 'Checking connection…'
+                  : connected
+                  ? 'Google Classroom Connected'
+                  : 'Not Connected'}
+              </h3>
+              <p className="text-sm text-muted-foreground mb-6">
                 {connected
-                  ? <CheckCircle2 className="w-8 h-8 text-emerald-500" />
-                  : <RefreshCw className="w-8 h-8 text-primary/60" />}
+                  ? 'Your Google account is linked. Click Sync to import your latest assignments.'
+                  : 'Connect your Google account to import assignments and deadlines from Classroom.'}
+              </p>
+
+              {/* Action buttons */}
+              <div className="flex flex-col sm:flex-row gap-3 justify-center flex-wrap">
+                {!connected && !statusLoading && (
+                  <button
+                    id="connect-gcr-btn"
+                    type="button"
+                    onClick={() => handleConnect()}
+                    disabled={connecting}
+                    className="
+                      flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-lg border
+                      border-border bg-background hover:bg-secondary/10
+                      text-sm font-medium text-foreground
+                      transition-all duration-200 shadow-sm hover:shadow
+                      disabled:opacity-50 disabled:cursor-not-allowed
+                    "
+                  >
+                    {connecting
+                      ? <><Loader2 className="w-4 h-4 animate-spin" />Connecting…</>
+                      : <><GoogleIcon className="w-4 h-4" />Connect Google Classroom</>}
+                  </button>
+                )}
+
+                {connected && (
+                  <>
+                    <Button
+                      id="sync-now-btn"
+                      onClick={handleSync}
+                      disabled={syncing || extracting}
+                      className="gap-2"
+                    >
+                      {syncing
+                        ? <><Loader2 className="w-4 h-4 animate-spin" />Syncing…</>
+                        : <><RefreshCw className="w-4 h-4" />Sync Now</>}
+                    </Button>
+
+                    <Button
+                      id="extract-tasks-btn"
+                      variant="secondary"
+                      onClick={handleExtract}
+                      disabled={extracting || syncing}
+                      className="gap-2"
+                    >
+                      {extracting
+                        ? <><Loader2 className="w-4 h-4 animate-spin" />Scanning…</>
+                        : <><Sparkles className="w-4 h-4" />Extract Tasks from Announcements</>}
+                    </Button>
+
+                    <Button
+                      id="disconnect-gcr-btn"
+                      variant="ghost"
+                      className="text-destructive hover:bg-destructive/10 gap-2"
+                      onClick={handleDisconnect}
+                    >
+                      <LogOut className="w-4 h-4" />
+                      Disconnect
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Result */}
+            {result && (
+              <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-4 text-center space-y-1">
+                <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto" />
+                <p className="font-semibold text-emerald-700 dark:text-emerald-400">Sync Complete!</p>
+                <p className="text-sm text-muted-foreground">
+                  {result.coursesUpserted} course{result.coursesUpserted !== 1 ? 's' : ''} ·{' '}
+                  {result.tasksUpserted} task{result.tasksUpserted !== 1 ? 's' : ''} imported
+                </p>
+              </div>
+            )}
+
+            {/* Error */}
+            {error && (
+              <div className="rounded-lg bg-destructive/10 border border-destructive/30 p-4 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+                <p className="text-sm text-destructive">{error}</p>
+              </div>
+            )}
+
+            {/* Info box */}
+            {!connected && !statusLoading && (
+              <div className="rounded-lg bg-muted/40 p-4 text-xs text-muted-foreground space-y-1.5">
+                <p className="font-semibold text-foreground text-sm mb-2">What happens when you connect?</p>
+                <p>• A Google OAuth popup will open asking for Classroom read access.</p>
+                <p>• No passwords are ever stored — only a temporary session token.</p>
+                <p>• You can disconnect at any time using the button above.</p>
+                <p>• Sync imports published assignments that have a due date.</p>
               </div>
             )}
           </div>
-
-          {/* Status text */}
-          <div className="text-center">
-            <h3 className="text-xl font-semibold mb-1">
-              {statusLoading
-                ? 'Checking connection…'
-                : connected
-                ? 'Google Classroom Connected'
-                : 'Not Connected'}
-            </h3>
-            <p className="text-sm text-muted-foreground mb-6">
-              {connected
-                ? 'Your Google account is linked. Click Sync to import your latest assignments.'
-                : 'Connect your Google account to import assignments and deadlines from Classroom.'}
-            </p>
-
-            {/* Action buttons */}
-            <div className="flex flex-col sm:flex-row gap-3 justify-center">
-              {!connected && !statusLoading && (
-                <button
-                  id="connect-gcr-btn"
-                  type="button"
-                  onClick={() => handleConnect()}
-                  disabled={connecting}
-                  className="
-                    flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-lg border
-                    border-border bg-background hover:bg-secondary/10
-                    text-sm font-medium text-foreground
-                    transition-all duration-200 shadow-sm hover:shadow
-                    disabled:opacity-50 disabled:cursor-not-allowed
-                  "
-                >
-                  {connecting
-                    ? <><Loader2 className="w-4 h-4 animate-spin" />Connecting…</>
-                    : <><GoogleIcon className="w-4 h-4" />Connect Google Classroom</>}
-                </button>
-              )}
-
-              {connected && (
-                <>
-                  <Button
-                    id="sync-now-btn"
-                    onClick={handleSync}
-                    disabled={syncing}
-                    className="gap-2"
-                  >
-                    {syncing
-                      ? <><Loader2 className="w-4 h-4 animate-spin" />Syncing…</>
-                      : <><RefreshCw className="w-4 h-4" />Sync Now</>}
-                  </Button>
-
-                  <Button
-                    id="disconnect-gcr-btn"
-                    variant="ghost"
-                    className="text-destructive hover:bg-destructive/10 gap-2"
-                    onClick={handleDisconnect}
-                  >
-                    <LogOut className="w-4 h-4" />
-                    Disconnect
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Result */}
-          {result && (
-            <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-4 text-center space-y-1">
-              <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto" />
-              <p className="font-semibold text-emerald-700 dark:text-emerald-400">Sync Complete!</p>
-              <p className="text-sm text-muted-foreground">
-                {result.coursesUpserted} course{result.coursesUpserted !== 1 ? 's' : ''} ·{' '}
-                {result.tasksUpserted} task{result.tasksUpserted !== 1 ? 's' : ''} imported
-              </p>
-            </div>
-          )}
-
-          {/* Error */}
-          {error && (
-            <div className="rounded-lg bg-destructive/10 border border-destructive/30 p-4 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
-              <p className="text-sm text-destructive">{error}</p>
-            </div>
-          )}
-
-          {/* Info box */}
-          {!connected && !statusLoading && (
-            <div className="rounded-lg bg-muted/40 p-4 text-xs text-muted-foreground space-y-1.5">
-              <p className="font-semibold text-foreground text-sm mb-2">What happens when you connect?</p>
-              <p>• A Google OAuth popup will open asking for Classroom read access.</p>
-              <p>• No passwords are ever stored — only a temporary session token.</p>
-              <p>• You can disconnect at any time using the button above.</p>
-              <p>• Sync imports published assignments that have a due date.</p>
-            </div>
-          )}
-        </div>
-      </FadeContent>
-
-      {/* Courses Visibility Filter Section — GCR courses only */}
-      {gcrCourses.length > 0 && (
-        <FadeContent blur={false} duration={0.6} delay={0.3} yOffset={30}>
-          <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 space-y-4">
-            <div>
-              <h3 className="text-lg font-semibold">Tracked Courses</h3>
-              <p className="text-sm text-muted-foreground mt-1">
-                Select which Google Classroom courses you want to track. Tasks from unselected courses will be hidden across the app.
-              </p>
-            </div>
-            
-            <div className="grid gap-3 sm:grid-cols-2 mt-4">
-              {gcrCourses.map((course) => (
-                <div key={course._id} className="flex items-start space-x-3 p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition-colors">
-                  <Checkbox 
-                    id={`course-${course._id}`}
-                    checked={course.isVisible !== false}
-                    onCheckedChange={(checked) => handleToggleCourse(course._id, checked)}
-                    className="mt-0.5"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <label 
-                      htmlFor={`course-${course._id}`}
-                      className="text-sm font-medium leading-none cursor-pointer truncate block"
-                    >
-                      {course.name}
-                    </label>
-                    {(course.section || course.subject) && (
-                      <p className="text-xs text-muted-foreground mt-1.5 truncate">
-                        {course.section || course.subject}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
         </FadeContent>
+
+        {/* Courses Visibility Filter Section — GCR courses only */}
+        {gcrCourses.length > 0 && (
+          <FadeContent blur={false} duration={0.6} delay={0.3} yOffset={30}>
+            <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 space-y-4">
+              <div>
+                <h3 className="text-lg font-semibold">Tracked Courses</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Select which Google Classroom courses you want to track. Tasks from unselected courses will be hidden across the app.
+                </p>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 mt-4">
+                {gcrCourses.map((course) => (
+                  <div key={course._id} className="flex items-start space-x-3 p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition-colors">
+                    <Checkbox
+                      id={`course-${course._id}`}
+                      checked={course.isVisible !== false}
+                      onCheckedChange={(checked) => handleToggleCourse(course._id, checked)}
+                      className="mt-0.5"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <label
+                        htmlFor={`course-${course._id}`}
+                        className="text-sm font-medium leading-none cursor-pointer truncate block"
+                      >
+                        {course.name}
+                      </label>
+                      {(course.section || course.subject) && (
+                        <p className="text-xs text-muted-foreground mt-1.5 truncate">
+                          {course.section || course.subject}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </FadeContent>
+        )}
+      </div>
+
+      {/* AI Suggested Tasks Modal — shown as overlay when suggestions are available */}
+      {suggestions !== null && (
+        <SuggestedTasksModal
+          suggestions={suggestions}
+          onClose={() => setSuggestions(null)}
+          onTaskAdded={() => refresh()}
+        />
       )}
-    </div>
+    </>
   );
 }

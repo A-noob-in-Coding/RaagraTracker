@@ -59,8 +59,8 @@ const courseSchema = new mongoose.Schema(
   }
 );
 
-// Index: unique per user+gcrId pair (sparse allows multiple null gcrIds)
-courseSchema.index({ userId: 1, gcrId: 1 }, { unique: true, sparse: true });
+// Unique per user+gcrId pair; manual courses (gcrId null) are not indexed
+courseSchema.index({ userId: 1, gcrId: 1 }, { unique: true, partialFilterExpression: { gcrId: { $type: "string" } } });
 courseSchema.index({ userId: 1, courseState: 1 });
 
 module.exports = mongoose.model("Course", courseSchema);

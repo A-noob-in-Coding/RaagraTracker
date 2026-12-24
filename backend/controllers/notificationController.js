@@ -114,15 +114,12 @@ async function getNotifications(req, res) {
     await Notification.bulkWrite(bulkOps);
   }
 
-  // 3. Clean up notifications for tasks that are now DONE or deleted
-  const activeTaskIds = activeTasks.map((t) => t._id);
-  await Notification.deleteMany({
-    userId,
-    taskId: { $nin: activeTaskIds },
-  });
+  // 3. Drop everything that is not current: done, deleted, overdue or old urgency tier
+  const current = bulkOps.map(({ updateOne: { filter } }) => ({ taskId: filter.taskId, type: filter.type }));
+  await Notification.deleteMany(current.length ? { userId, $nor: current } : { userId });
 
   // 4. Fetch and return notifications (newest first, limit 50)
-  const notifications = await Notification.find({ userId })
+  const notifications = await Notification.find({ userId, dismissed: { $ne: true } })
     .populate({
       path: "taskId",
       select: "title deadline state courseId",
@@ -131,7 +128,7 @@ async function getNotifications(req, res) {
     .sort({ createdAt: -1 })
     .limit(50);
 
-  const unreadCount = await Notification.countDocuments({ userId, read: false });
+  const unreadCount = await Notification.countDocuments({ userId, read: false, dismissed: { $ne: true } });
 
   return res.json({
     success: true,
@@ -167,10 +164,10 @@ async function markAllAsRead(req, res) {
 
 // ── DELETE /api/notifications/:id ───────────────────────────────────
 async function dismissNotification(req, res) {
-  const notif = await Notification.findOneAndDelete({
-    _id: req.params.id,
-    userId: req.user.id,
-  });
+  const notif = await Notification.findOneAndUpdate(
+    { _id: req.params.id, userId: req.user.id },
+    { dismissed: true }
+  );
   if (!notif) {
     return res
       .status(404)
@@ -181,7 +178,7 @@ async function dismissNotification(req, res) {
 
 // ── DELETE /api/notifications ───────────────────────────────────────
 async function clearAll(req, res) {
-  await Notification.deleteMany({ userId: req.user.id });
+  await Notification.updateMany({ userId: req.user.id }, { dismissed: true });
   return res.json({ success: true, message: "All notifications cleared." });
 }
 

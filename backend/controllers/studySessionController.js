@@ -13,17 +13,21 @@ async function getSessions(req, res) {
 async function createSession(req, res) {
   const { title, durationMinutes, notes } = req.body;
 
-  if (!title || !durationMinutes) {
+  if (typeof title !== "string" || !title.trim() || !durationMinutes) {
     return res
       .status(400)
       .json({ success: false, message: "title and durationMinutes are required." });
+  }
+
+  if (await StudySession.exists({ userId: req.user.id, state: "ACTIVE" })) {
+    return res.status(409).json({ success: false, message: "Finish the current session first." });
   }
 
   const session = await StudySession.create({
     userId: req.user.id,
     title: title.trim(),
     durationMinutes: Number(durationMinutes),
-    notes: notes?.trim() || null,
+    notes: typeof notes === "string" ? notes.trim() || null : null,
     startedAt: new Date(), // Session timer begins immediately on creation
     state: "ACTIVE",
   });
@@ -34,7 +38,7 @@ async function createSession(req, res) {
 // PATCH /api/study-sessions/:id
 // Used to update state (COMPLETED / CANCELLED) and record endedAt
 async function updateSession(req, res) {
-  const ALLOWED_STATES = ["ACTIVE", "COMPLETED", "CANCELLED"];
+  const ALLOWED_STATES = ["COMPLETED", "CANCELLED"];
   const { state } = req.body;
 
   if (!state || !ALLOWED_STATES.includes(state)) {
@@ -44,13 +48,10 @@ async function updateSession(req, res) {
     });
   }
 
-  const updates = { state };
-  if (state === "COMPLETED" || state === "CANCELLED") {
-    updates.endedAt = new Date();
-  }
+  const updates = { state, endedAt: new Date() };
 
   const session = await StudySession.findOneAndUpdate(
-    { _id: req.params.id, userId: req.user.id },
+    { _id: req.params.id, userId: req.user.id, state: "ACTIVE" },
     updates,
     { new: true, runValidators: true }
   );

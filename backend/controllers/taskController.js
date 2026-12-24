@@ -7,7 +7,7 @@ async function getTasks(req, res) {
   const filter = { userId: req.user.id };
 
   if (req.query.courseId) filter.courseId = req.query.courseId;
-  if (req.query.state) filter.state = req.query.state;
+  filter.state = req.query.state || { $ne: "DELETED" }; // removed in Classroom
   if (req.query.upcoming === "true") filter.deadline = { $gte: new Date() };
 
   const tasks = await Task.find(filter)
@@ -44,6 +44,7 @@ async function createTask(req, res) {
     deadline: new Date(deadline),
   });
 
+  await task.populate("courseId", "name section subject");
   return res.status(201).json({ success: true, task });
 }
 
@@ -59,13 +60,17 @@ async function getTask(req, res) {
 
 // PUT /api/tasks/:id
 async function updateTask(req, res) {
-  const ALLOWED = ["title", "description", "workType", "state", "deadline", "alternateLink"];
+  const ALLOWED = ["title", "description", "workType", "state", "deadline", "alternateLink", "courseId"];
   const updates = {};
   ALLOWED.forEach((f) => {
     if (req.body[f] !== undefined) {
       updates[f] = f === "deadline" ? new Date(req.body[f]) : req.body[f];
     }
   });
+
+  if (updates.courseId !== undefined && !(await Course.exists({ _id: updates.courseId, userId: req.user.id }))) {
+    return res.status(404).json({ success: false, message: "Course not found." });
+  }
 
   const task = await Task.findOneAndUpdate(
     { _id: req.params.id, userId: req.user.id },

@@ -42,6 +42,11 @@ const notificationSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Kept after dismissal so the next poll does not recreate it
+    dismissed: {
+      type: Boolean,
+      default: false,
+    },
     // When this notification should become visible
     alertAt: {
       type: Date,

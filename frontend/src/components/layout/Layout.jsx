@@ -112,6 +112,23 @@ export default function Layout() {
           </div>
         </header>
 
+        {/* Mobile navigation — the sidebar is hidden below md */}
+        <nav className="md:hidden flex overflow-x-auto gap-1 px-2 py-2 border-b bg-card shrink-0" aria-label="Main">
+          {navItems.map((item) => (
+            <Link
+              key={item.path}
+              to={item.path}
+              aria-current={location.pathname === item.path ? 'page' : undefined}
+              className={`whitespace-nowrap px-3 py-1.5 rounded-md text-sm ${location.pathname === item.path
+                ? 'bg-primary text-primary-foreground font-medium'
+                : 'text-muted-foreground'
+              }`}
+            >
+              {item.name}
+            </Link>
+          ))}
+        </nav>
+
         <main className="flex-1 overflow-y-auto p-6 bg-muted/20">
           <Outlet />
         </main>

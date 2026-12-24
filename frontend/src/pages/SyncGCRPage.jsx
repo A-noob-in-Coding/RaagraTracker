@@ -3,6 +3,9 @@ import { RefreshCw, CheckCircle2, AlertTriangle, Loader2, LogOut, Sparkles } fro
 import { useGoogleLogin } from '@react-oauth/google';
 import FadeContent from '../components/ui/FadeContent';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
 import { useAuth } from '@/context/AuthContext';
 import { useTask } from '@/context/TaskContext';
 import { useNotifications } from '@/context/NotificationContext';
@@ -49,6 +52,7 @@ export default function SyncGCRPage() {
   const [connected, setConnected]         = useState(false);
   const [statusLoading, setStatusLoading] = useState(true);
   const [connecting, setConnecting]       = useState(false);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [syncing, setSyncing]             = useState(false);
   const [extracting, setExtracting]       = useState(false);
   const [suggestions, setSuggestions]     = useState(null); // null = closed, array = open
@@ -102,6 +106,7 @@ export default function SyncGCRPage() {
 
   // ── Disconnect ────────────────────────────────────────────────────────────
   const handleDisconnect = async () => {
+    setConfirmDisconnect(false);
     setError('');
     try {
       await disconnectGcr();
@@ -118,7 +123,7 @@ export default function SyncGCRPage() {
     setResult(null);
     setSyncing(true);
     try {
-      const { data } = await api.post('/gcr/sync');
+      const { data } = await api.post('/gcr/sync', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
       setResult(data.stats);
       await refresh();
     } catch (err) {
@@ -236,7 +241,7 @@ export default function SyncGCRPage() {
                       id="sync-now-btn"
                       onClick={handleSync}
                       disabled={syncing || extracting}
-                      className="gap-2"
+                      className="gap-2 bg-emerald-600 text-white hover:bg-emerald-500"
                     >
                       {syncing
                         ? <><Loader2 className="w-4 h-4 animate-spin" />Syncing…</>
@@ -245,10 +250,9 @@ export default function SyncGCRPage() {
 
                     <Button
                       id="extract-tasks-btn"
-                      variant="secondary"
                       onClick={handleExtract}
                       disabled={extracting || syncing}
-                      className="gap-2"
+                      className="gap-2 bg-indigo-600 text-white hover:bg-indigo-500"
                     >
                       {extracting
                         ? <><Loader2 className="w-4 h-4 animate-spin" />Scanning…</>
@@ -259,7 +263,7 @@ export default function SyncGCRPage() {
                       id="disconnect-gcr-btn"
                       variant="ghost"
                       className="text-destructive hover:bg-destructive/10 gap-2"
-                      onClick={handleDisconnect}
+                      onClick={() => setConfirmDisconnect(true)}
                     >
                       <LogOut className="w-4 h-4" />
                       Disconnect
@@ -342,6 +346,21 @@ export default function SyncGCRPage() {
           </FadeContent>
         )}
       </div>
+
+      <Dialog open={confirmDisconnect} onOpenChange={setConfirmDisconnect}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle>Disconnect Google Classroom?</DialogTitle>
+            <DialogDescription>
+              Imported courses and tasks stay. You need to reconnect to sync or scan again.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setConfirmDisconnect(false)}>Cancel</Button>
+            <Button variant="destructive" onClick={handleDisconnect}>Disconnect</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* AI Suggested Tasks Modal — shown as overlay when suggestions are available */}
       {suggestions !== null && (

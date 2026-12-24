@@ -438,10 +438,10 @@ export default function CalendarPage() {
           <div className="h-48 rounded-xl border border-border bg-gradient-to-br from-blue-900 to-indigo-900 overflow-hidden relative shadow-sm flex items-center justify-center">
             <div className="absolute inset-0 opacity-20 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-400 via-transparent to-transparent" />
             <div className="text-center p-6 relative z-10">
-              <h3 className="text-xl font-bold text-white mb-2 uppercase tracking-wide">Explore New<br />Study Groups</h3>
-              <button className="mt-2 text-xs font-semibold bg-white text-blue-900 px-4 py-1.5 rounded-full hover:bg-blue-50 transition-colors">
-                Join Now &raquo;
-              </button>
+              <h3 className="text-xl font-bold text-white mb-2 uppercase tracking-wide">Track Your<br />Study Sessions</h3>
+              <a href="/study-sessions" className="mt-2 inline-block text-xs font-semibold bg-white text-blue-900 px-4 py-1.5 rounded-full hover:bg-blue-50 transition-colors">
+                View Sessions &raquo;
+              </a>
             </div>
           </div>
         </FadeContent>

@@ -57,7 +57,7 @@ const steps = [
     title: 'Courses & Tasks',
     subtitle: 'Stay organised, never miss a deadline',
     description:
-      'Add your courses and create tasks linked to them. Set priorities, deadlines, and track their state (To-Do → In Progress → Done). Filter & search to focus on what matters most.',
+      'Add your courses and create tasks linked to them. Set deadlines and mark them done. Filter & search to focus on what matters most.',
   },
   {
     id: 'calendar',
@@ -67,7 +67,7 @@ const steps = [
     title: 'Calendar View',
     subtitle: 'See everything on a timeline',
     description:
-      'Switch between monthly and weekly views to see all your task deadlines laid out visually. Click any task to view its full details without leaving the calendar.',
+      'A monthly view lays out all your task deadlines visually. Click any task to view its full details without leaving the calendar.',
   },
   {
     id: 'sync',

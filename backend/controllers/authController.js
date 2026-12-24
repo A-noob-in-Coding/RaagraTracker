@@ -1,29 +1,42 @@
 const { OAuth2Client } = require("google-auth-library");
-const https = require("https");
 const User = require("../models/User");
 const Course = require("../models/Course");
 const Task = require("../models/Task");
+const Notification = require("../models/Notification");
+const StudySession = require("../models/StudySession");
+const { isVerified, clearVerified } = require("../utils/otpStore");
 const { hashPassword, comparePassword } = require("../utils/hashPassword");
 const { generateAccessToken } = require("../utils/jwt");
 const logger = require("../utils/logger");
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
+// Emails are case-insensitive; accounts saved earlier may still contain capitals
+const findByEmail = async (email) =>
+  (await User.findOne({ email })) || User.findOne({ email }).collation({ locale: "en", strength: 2 });
+
 // POST /api/auth/register
 async function register(req, res) {
   const { name, email, password } = req.body;
 
-  if (!name || !email || !password) {
+  if (![name, email, password].every((v) => typeof v === "string" && v)) {
     return res.status(400).json({ success: false, message: "name, email, and password are required." });
   }
+  if (password.length < 6) {
+    return res.status(400).json({ success: false, message: "Password must be at least 6 characters." });
+  }
+  if (!isVerified(email)) {
+    return res.status(403).json({ success: false, message: "Verify your email first." });
+  }
 
-  const existing = await User.findOne({ email });
+  const existing = await findByEmail(email);
   if (existing) {
     return res.status(409).json({ success: false, message: "Email already registered." });
   }
 
   const hashed = await hashPassword(password);
-  const user = await User.create({ name, email, password: hashed });
+  const user = await User.create({ name, email: email.toLowerCase(), password: hashed });
+  clearVerified(email);
 
   const token = generateAccessToken(user._id, user.email);
   return res.status(201).json({
@@ -37,11 +50,11 @@ async function register(req, res) {
 async function login(req, res) {
   const { email, password } = req.body;
 
-  if (!email || !password) {
+  if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
     return res.status(400).json({ success: false, message: "email and password are required." });
   }
 
-  const user = await User.findOne({ email });
+  const user = await findByEmail(email);
   if (!user || !user.password) {
     return res.status(401).json({ success: false, message: "Invalid credentials." });
   }
@@ -72,6 +85,10 @@ async function getMe(req, res) {
 async function updateMe(req, res) {
   const { name, avatar } = req.body;
 
+  if (avatar && !/^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/.test(avatar)) {
+    return res.status(400).json({ success: false, message: "Invalid avatar." });
+  }
+
   const user = await User.findByIdAndUpdate(
     req.user.id,
     { ...(name && { name }), ...(avatar !== undefined && { avatar }) },
@@ -90,6 +107,8 @@ async function deleteMe(req, res) {
   const userId = req.user.id;
 
   // Delete in dependency order: tasks → courses → user
+  await Notification.deleteMany({ userId });
+  await StudySession.deleteMany({ userId });
   await Task.deleteMany({ userId });
   await Course.deleteMany({ userId });
   await User.findByIdAndDelete(userId);
@@ -119,12 +138,12 @@ async function googleAuth(req, res) {
 
   const { sub: googleId, email, name, picture: avatar } = payload;
 
-  if (!email) {
+  if (!email || !payload.email_verified) {
     return res.status(400).json({ success: false, message: "Google account has no email." });
   }
 
   // Find existing user by googleId OR email (merge if email matches)
-  let user = await User.findOne({ $or: [{ googleId }, { email }] });
+  let user = (await User.findOne({ googleId })) || (await findByEmail(email));
 
   if (user) {
     // Link Google ID if the account existed with email/password
@@ -138,7 +157,7 @@ async function googleAuth(req, res) {
     // New user — create without password
     user = await User.create({
       googleId,
-      email,
+      email: email.toLowerCase(),
       name: name || email.split("@")[0],
       avatar: avatar || null,
       password: null,
@@ -155,52 +174,35 @@ async function googleAuth(req, res) {
 
 // POST /api/auth/google-token
 async function googleAuthToken(req, res) {
-  const { access_token, googleId, email, name, avatar } = req.body;
-  logger.info('googleAuthToken: start', { email, googleId, hasToken: !!access_token });
+  const { access_token, name, avatar } = req.body;
 
-  if (!access_token || !email) {
-    logger.warn('googleAuthToken: missing fields', { hasToken: !!access_token, email });
-    return res.status(400).json({ success: false, message: "access_token and email are required." });
+  if (typeof access_token !== "string" || !access_token) {
+    return res.status(400).json({ success: false, message: "access_token is required." });
   }
 
-  // Verify token with Google's tokeninfo endpoint.
-  // Uses Node's built-in https module (no extra dependency).
-  // If the network call itself fails, degrade gracefully — the frontend already
-  // verified the token by fetching userinfo from Google.
+  // Identity comes only from Google's answer, never from the request body.
+  // Any failure here rejects the login.
+  let info;
   try {
-    logger.info('googleAuthToken: calling tokeninfo endpoint');
-    const info = await new Promise((resolve, reject) => {
-      https.get(
-        `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(access_token)}`,
-        (res) => {
-          let body = '';
-          res.on('data', (chunk) => { body += chunk; });
-          res.on('end', () => {
-            try { resolve({ status: res.statusCode, data: JSON.parse(body) }); }
-            catch (e) { reject(e); }
-          });
-        }
-      ).on('error', reject);
-    });
-    logger.info('googleAuthToken: tokeninfo response', { status: info.status, infoEmail: info.data.email, bodyEmail: email });
-
-    if (info.data.error) {
-      logger.warn('googleAuthToken: tokeninfo rejected token', { error: info.data.error });
-      return res.status(401).json({ success: false, message: "Google access_token invalid: " + info.data.error });
-    }
-    if (info.data.email !== email) {
-      logger.warn('googleAuthToken: email mismatch', { infoEmail: info.data.email, bodyEmail: email });
-      return res.status(401).json({ success: false, message: "Google access_token email mismatch." });
-    }
+    const response = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(access_token)}`
+    );
+    info = await response.json();
+    if (!response.ok) info = null;
   } catch (err) {
-    // Network / DNS failure — frontend already verified token, so proceed.
-    logger.warn('googleAuthToken: tokeninfo unreachable, proceeding without server-side verification', { message: err.message });
+    logger.error("googleAuthToken: tokeninfo unreachable", { message: err.message });
+    return res.status(503).json({ success: false, message: "Could not reach Google. Try again." });
   }
+
+  if (!info || info.aud !== process.env.GOOGLE_CLIENT_ID || !info.sub || !info.email || String(info.email_verified) !== "true") {
+    return res.status(401).json({ success: false, message: "Google access_token invalid." });
+  }
+  const { sub: googleId, email } = info;
 
   // Find or create user
   try {
     logger.info('googleAuthToken: finding or creating user', { email, googleId });
-    let user = await User.findOne({ $or: [{ googleId }, { email }] });
+    let user = (await User.findOne({ googleId })) || (await findByEmail(email));
 
     if (user) {
       logger.info('googleAuthToken: existing user found', { userId: user._id });
@@ -213,8 +215,8 @@ async function googleAuthToken(req, res) {
     } else {
       logger.info('googleAuthToken: creating new user');
       user = await User.create({
-        googleId: googleId || null,
-        email,
+        googleId,
+        email: email.toLowerCase(),
         name: name || email.split("@")[0],
         avatar: avatar || null,
         password: null,

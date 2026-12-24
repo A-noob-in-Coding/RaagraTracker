@@ -13,7 +13,11 @@ function write(filePath, level, message, data) {
   const extra = data !== undefined ? ' ' + JSON.stringify(data) : '';
   const line  = `[${stamp()}] [${level}] ${message}${extra}\n`;
   process.stdout.write(line);
-  try { fs.appendFileSync(filePath, line); } catch (_) {}
+  try {
+    // keeps at most one old file of 5 MB beside the current one
+    if (fs.existsSync(filePath) && fs.statSync(filePath).size > 5e6) fs.renameSync(filePath, `${filePath}.1`);
+    fs.appendFileSync(filePath, line);
+  } catch (_) {}
 }
 
 const logger = {

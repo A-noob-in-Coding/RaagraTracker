@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 const logger = require("./utils/logger");
+const rateLimit = require("./middlwares/rateLimit");
 
 const { connectDB } = require("./config/db");
 const authRoutes = require("./routes/auth");
@@ -15,23 +16,27 @@ const studySessionRoutes = require("./routes/studySessions");
 connectDB();
 
 const app = express();
+// Behind a reverse proxy set TRUST_PROXY=1, otherwise every client shares the proxy's IP for rate limits
+app.set("trust proxy", Number(process.env.TRUST_PROXY) || false);
 
 // ── Middleware ──────────────────────────────────────────────
-app.use(cors());
-app.use(express.json());
+app.use(cors({ origin: process.env.FRONTEND_URL || "http://localhost:5173" }));
+app.use(express.json({ limit: "2mb" })); // avatars arrive as data URLs
+app.use((req, _res, next) => { req.body ||= {}; next(); });
 
 // ── HTTP request logger ─────────────────────────────────────
 app.use((req, _res, next) => {
   logger.info(`${req.method} ${req.originalUrl}`, req.body && Object.keys(req.body).length
-    ? Object.fromEntries(Object.entries(req.body).filter(([k]) => !['password','credential','access_token'].includes(k)))
+    ? Object.fromEntries(Object.entries(req.body).filter(([k]) => !['password','credential','access_token','code','avatar','data'].includes(k)))
     : undefined);
   next();
 });
 
 // ── Frontend log receiver (no auth required) ─────────────────
-app.post('/api/log', (req, res) => {
-  const { level = 'INFO', message = '', data } = req.body || {};
-  logger.frontend(level.padEnd(5), message, data);
+app.post('/api/log', rateLimit(120, 60_000), (req, res) => {
+  const { level = 'INFO', message = '', data } = req.body;
+  const clip = (v, n) => String(v).replace(/[\r\n]+/g, ' ').slice(0, n);
+  logger.frontend(clip(level, 5).padEnd(5), clip(message, 500), data === undefined ? undefined : clip(JSON.stringify(data), 2000));
   res.json({ ok: true });
 });
 
@@ -56,8 +61,11 @@ app.use((req, res) => {
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   logger.error(`Unhandled error on ${req.method} ${req.originalUrl}`, { message: err.message, stack: err.stack });
-  const status = err.status || 500;
-  const message = err.message || "Internal server error.";
+  const badInput = err.name === "CastError" || err.name === "ValidationError";
+  const status = err.code === 11000 ? 409 : badInput ? 400 : err.status || 500;
+  const message = err.code === 11000 ? "Already exists."
+    : badInput ? "Invalid input."
+    : status < 500 ? err.message : "Internal server error.";
   res.status(status).json({ success: false, message });
 });
 

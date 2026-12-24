@@ -3,9 +3,7 @@ const mongoose = require("mongoose");
 const userSchema = new mongoose.Schema(
   {
     googleId: {
-      type: String,
-      default: null,
-      sparse: true, // allows null for email/password users
+      type: String, // absent for email/password users
     },
     email: {
       type: String,
@@ -24,7 +22,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
-    // Stored Google Classroom access token (set via POST /api/gcr/connect)
+    gcrTokenExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    // Stored Google Classroom access token (encrypted) (set via POST /api/gcr/connect)
     gcrAccessToken: {
       type: String,
       default: null,
@@ -35,5 +37,7 @@ const userSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+userSchema.index({ googleId: 1 }, { unique: true, partialFilterExpression: { googleId: { $type: "string" } } });
 
 module.exports = mongoose.model("User", userSchema);

@@ -1,4 +1,4 @@
-const { generateOtp, verifyOtp } = require("../utils/otpStore");
+const { generateOtp, verifyOtp, discardOtp } = require("../utils/otpStore");
 const { sendMail } = require("../utils/mailer");
 const { otpEmailTemplate } = require("../utils/otpTemplate");
 
@@ -11,12 +11,16 @@ const { otpEmailTemplate } = require("../utils/otpTemplate");
 async function sendOtp(req, res) {
   const { email, name } = req.body;
 
-  if (!email) {
+  if (typeof email !== "string" || !/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(email)) {
     return res.status(400).json({ success: false, message: "email is required." });
   }
 
   const code = generateOtp(email);
-  const html = otpEmailTemplate(code, name || "there");
+  if (!code) {
+    return res.status(429).json({ success: false, message: "Please wait a minute before requesting another code." });
+  }
+  const safeName = String(name || "there").slice(0, 40).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const html = otpEmailTemplate(code, safeName);
 
   try {
     await sendMail({
@@ -25,6 +29,7 @@ async function sendOtp(req, res) {
       html,
     });
   } catch (err) {
+    discardOtp(email);
     console.error("[OTP] Mail send error:", err.message);
     return res.status(500).json({
       success: false,
@@ -47,7 +52,7 @@ async function sendOtp(req, res) {
 async function verifyOtpHandler(req, res) {
   const { email, code } = req.body;
 
-  if (!email || !code) {
+  if (typeof email !== "string" || !email || !code) {
     return res.status(400).json({ success: false, message: "email and code are required." });
   }
 

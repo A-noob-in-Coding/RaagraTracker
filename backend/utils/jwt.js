@@ -13,7 +13,7 @@ function generateAccessToken(userId, email) {
   };
 
   const token = jwt.sign(payload, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRY || '30m',
+    expiresIn: process.env.JWT_EXPIRY || process.env.JWT_EXPIRES_IN || '30m',
   });
 
   return token;

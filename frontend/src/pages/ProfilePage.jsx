@@ -27,8 +27,9 @@ export default function ProfilePage() {
     if (!file) return;
     if (file.size > 1024 * 1024) { setError('File must be under 1MB.'); return; }
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setError('Only JPG, PNG or WebP allowed.'); return; }
-    const url = URL.createObjectURL(file);
-    setAvatar(url);
+    const reader = new FileReader(); // data URL survives a reload, blob: URLs do not
+    reader.onload = () => setAvatar(reader.result);
+    reader.readAsDataURL(file);
   };
 
   const handleSave = async () => {

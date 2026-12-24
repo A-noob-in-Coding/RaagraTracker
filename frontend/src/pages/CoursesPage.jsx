@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import FadeContent from '../components/ui/FadeContent';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/card';
 import { BookOpen, Plus, Trash2, ExternalLink, AlertCircle, Loader2, Pencil, X } from 'lucide-react';
 import api from '@/lib/api';
+import { useTask } from '@/context/TaskContext';
 
 const STATE_BADGE_VARIANT = {
   ACTIVE: 'default', ARCHIVED: 'secondary', PROVISIONED: 'outline', DECLINED: 'destructive',
@@ -27,7 +28,7 @@ const EMPTY_FORM = {
 
 const COURSE_STATES = ['ACTIVE', 'ARCHIVED', 'PROVISIONED'];
 
-// ── Defined at MODULE SCOPE so React never recreates it on re-render ──────────
+// ── Defined at MODULE SCOPE so React never recreates it on re-render 
 // (defining a component inside another component gives it a new identity every
 //  render, causing React to unmount+remount it and lose the focused input)
 function CourseFormFields({ values, onChange }) {
@@ -70,6 +71,7 @@ function CourseFormFields({ values, onChange }) {
 }
 
 export default function CoursesPage() {
+  const { refresh } = useTask(); // keeps the app-wide course and task cache current
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -126,6 +128,7 @@ export default function CoursesPage() {
       setCourses(prev => [data.course, ...prev]);
       setForm(EMPTY_FORM);
       setAddOpen(false);
+      refresh();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create course.');
     } finally { setSaving(false); }
@@ -147,12 +150,13 @@ export default function CoursesPage() {
     try {
       const { data } = await api.put(`/courses/${editTarget._id}`, {
         name: editForm.name.trim(),
-        section: editForm.section.trim() || undefined,
-        description: editForm.description.trim() || undefined,
+        section: editForm.section.trim(),
+        description: editForm.description.trim(),
         courseState: editForm.courseState,
       });
       setCourses(prev => prev.map(c => c._id === editTarget._id ? data.course : c));
       setEditTarget(null);
+      refresh();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to update course.');
     } finally { setEditSaving(false); }
@@ -164,6 +168,7 @@ export default function CoursesPage() {
       await api.delete(`/courses/${id}`);
       setCourses(prev => prev.filter(c => c._id !== id));
       setDeleteTarget(null);
+      refresh();
     } catch {
       setError('Failed to delete course.');
     } finally { setDeleting(false); }
@@ -184,8 +189,8 @@ export default function CoursesPage() {
           </div>
 
           <Dialog open={addOpen} onOpenChange={setAddOpen}>
-            <DialogTrigger asChild>
-              <Button className="gap-2 shrink-0"><Plus className="w-4 h-4" />Add Course</Button>
+            <DialogTrigger render={<Button className="gap-2 shrink-0" />}>
+              <Plus className="w-4 h-4" />Add Course
             </DialogTrigger>
             <DialogContent className="sm:max-w-[520px]">
               <DialogHeader>
@@ -264,12 +269,11 @@ export default function CoursesPage() {
                 </CardContent>
                 <CardFooter className="p-4 border-t border-border/50 gap-2 flex-wrap mt-auto bg-muted/10">
                   {course.alternateLink && (
-                    <Button variant="outline" size="sm" className="h-8 px-3" asChild>
-                      <a href={course.alternateLink} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5">
+                    <a href={course.alternateLink} target="_blank" rel="noopener noreferrer"
+                        className={buttonVariants({ variant: 'outline', size: 'sm', className: 'h-8 px-3 gap-1.5' })}>
                         <ExternalLink className="w-3.5 h-3.5" />
                         <span className="text-xs font-medium">Open in GCR</span>
-                      </a>
-                    </Button>
+                    </a>
                   )}
                   <div className="ml-auto flex items-center gap-1">
                     {/* Edit */}
@@ -281,12 +285,10 @@ export default function CoursesPage() {
 
                     {/* Delete */}
                     <Dialog open={deleteTarget === course._id} onOpenChange={open => !open && setDeleteTarget(null)}>
-                      <DialogTrigger asChild>
-                        <Button variant="ghost" size="icon"
+                      <DialogTrigger render={<Button variant="ghost" size="icon"
                           className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                          onClick={() => setDeleteTarget(course._id)}>
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
+                          onClick={() => setDeleteTarget(course._id)} />}>
+                        <Trash2 className="w-4 h-4" />
                       </DialogTrigger>
                       <DialogContent className="sm:max-w-[380px]">
                         <DialogHeader>

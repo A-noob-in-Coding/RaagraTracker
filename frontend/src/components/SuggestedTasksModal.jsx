@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { X, Plus, SkipForward, CheckCircle2, AlertTriangle, Loader2, Calendar, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
+import { toLocalInput } from '@/lib/utils';
 
 /**
  * SuggestedTasksModal
@@ -13,7 +14,13 @@ import api from '@/lib/api';
  *   onTaskAdded  — callback called after at least one task is successfully added
  */
 export default function SuggestedTasksModal({ suggestions: initialSuggestions, onClose, onTaskAdded }) {
-  const [items, setItems]       = useState(() => initialSuggestions.map((s, i) => ({ ...s, _key: i, editing: false })));
+  const [items, setItems]       = useState(() => initialSuggestions.map((s, i) => ({
+    ...s,
+    // a bare date means "by the end of that day" here, not midnight UTC
+    deadline: /^\d{4}-\d{2}-\d{2}$/.test(s.deadline) ? `${s.deadline}T23:59` : s.deadline,
+    _key: i,
+    editing: false,
+  })));
   const [statuses, setStatuses] = useState({}); // _key → 'loading' | 'added' | 'error'
   const [anyAdded, setAnyAdded] = useState(false);
   const overlayRef              = useRef(null);
@@ -43,7 +50,7 @@ export default function SuggestedTasksModal({ suggestions: initialSuggestions, o
         courseId:    item.courseId,
         title:       item.title,
         description: item.description || null,
-        deadline:    item.deadline || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 1 week fallback
+        deadline:    new Date(item.deadline || Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 1 week fallback
       });
       setStatus(item._key, 'added');
       setAnyAdded(true);
@@ -64,12 +71,6 @@ export default function SuggestedTasksModal({ suggestions: initialSuggestions, o
   // Inline title / deadline editing helpers
   const updateItem = (key, field, value) => {
     setItems(prev => prev.map(i => i._key === key ? { ...i, [field]: value } : i));
-  };
-
-  const formatDeadline = (iso) => {
-    if (!iso) return '';
-    try { return new Date(iso).toISOString().slice(0, 16); } // datetime-local value
-    catch { return ''; }
   };
 
   const displayDeadline = (iso) => {
@@ -159,7 +160,7 @@ export default function SuggestedTasksModal({ suggestions: initialSuggestions, o
                         <span className="text-muted-foreground">Due:</span>
                         <input
                           type="datetime-local"
-                          value={formatDeadline(item.deadline)}
+                          value={toLocalInput(item.deadline)}
                           onChange={(e) => updateItem(item._key, 'deadline', e.target.value)}
                           disabled={!!status}
                           className="bg-transparent border border-border rounded px-2 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"

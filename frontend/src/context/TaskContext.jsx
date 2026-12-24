@@ -23,12 +23,10 @@ export function TaskProvider({ children }) {
   const [loading, setLoading] = useState(false);
   const [error,   setError]   = useState('');
 
-  const fetchingRef = useRef(false);
+  const latestRef = useRef(0); // only the newest request may update the cache
 
-  const fetchAll = useCallback(async (force = false) => {
-    if (fetchingRef.current) return;   // already in flight
-
-    fetchingRef.current = true;
+  const fetchAll = useCallback(async () => {
+    const request = ++latestRef.current;
     setLoading(true);
     setError('');
     try {
@@ -37,13 +35,13 @@ export function TaskProvider({ children }) {
         // Fetch ALL courses (including hidden) so the GCR page can show checkboxes
         api.get('/courses?includeHidden=true'),
       ]);
+      if (request !== latestRef.current) return;
       setRawTasks(tasksRes.data.tasks   ?? []);
       setAllCoursesRaw(coursesRes.data.courses ?? []);
     } catch {
-      setError('Failed to load data.');
+      if (request === latestRef.current) setError('Failed to load data.');
     } finally {
-      fetchingRef.current = false;
-      setLoading(false);
+      if (request === latestRef.current) setLoading(false);
     }
   }, []);
 
@@ -55,6 +53,8 @@ export function TaskProvider({ children }) {
   useEffect(() => {
     if (!user) {
       // Logged out — clear stale data immediately
+      latestRef.current++;
+      setLoading(false);
       setRawTasks([]);
       setAllCoursesRaw([]);
       setError('');
@@ -87,7 +87,7 @@ export function TaskProvider({ children }) {
     tasks, setTasks: setRawTasks,
     courses, allCourses, setCourses: setAllCoursesRaw,
     loading, error,
-    refresh: () => fetchAll(true),
+    refresh: fetchAll,
     addTask, updateTask, removeTask, updateCourseLocal,
   }), [tasks, courses, allCourses, loading, error, fetchAll, addTask, updateTask, removeTask, updateCourseLocal]);
 

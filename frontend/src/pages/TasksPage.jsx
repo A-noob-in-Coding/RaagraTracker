@@ -9,7 +9,7 @@ import {
   Dialog, DialogContent, DialogDescription,
   DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog';
-import {
+import {  
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,6 +18,7 @@ import {
   AlertCircle, Filter, RefreshCw, X, Loader2, Pencil,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { toLocalInput } from '@/lib/utils';
 import { useTask } from '@/context/TaskContext';
 
 // ── Styles ────────────────────────────────────────────────────────────────────
@@ -81,7 +82,7 @@ export default function TasksPage() {
 
   // ── Derived ────────────────────────────────────────────────────────────────
   const pending = useMemo(() => tasks.filter(t => t.state !== 'DONE').length, [tasks]);
-  const overdue = useMemo(() => tasks.filter(t => t.state !== 'DONE' && new Date(t.deadline) < Date.now()).length, [tasks]);
+  const overdue = useMemo(() => tasks.filter(t => t.state !== 'DONE' && t.deadline && new Date(t.deadline) < Date.now()).length, [tasks]);
 
   const filtered = useMemo(() => {
     return tasks
@@ -117,7 +118,7 @@ export default function TasksPage() {
         title: form.title.trim(),
         workType: form.workType || undefined,
         description: form.description.trim() || undefined,
-        deadline: form.deadline,
+        deadline: new Date(form.deadline).toISOString(),
         state: 'PENDING',
       });
       addTask(data.task);       // update global cache
@@ -185,7 +186,7 @@ export default function TasksPage() {
       workType: task.workType || 'ASSIGNMENT',
       courseId: task.courseId?._id || task.courseId || '',
       description: task.description || '',
-      deadline: task.deadline ? new Date(task.deadline).toISOString().slice(0, 16) : '',
+      deadline: task.deadline ? toLocalInput(task.deadline) : '',
     });
   };
 
@@ -197,8 +198,8 @@ export default function TasksPage() {
         title: editForm.title.trim(),
         workType: editForm.workType || undefined,
         courseId: editForm.courseId,
-        description: editForm.description.trim() || undefined,
-        deadline: editForm.deadline,
+        description: editForm.description.trim(),
+        deadline: new Date(editForm.deadline).toISOString(),
       });
       updateTask(data.task);     // update global cache
       setEditTarget(null);
@@ -222,8 +223,8 @@ export default function TasksPage() {
           </div>
 
           <Dialog open={addOpen} onOpenChange={setAddOpen}>
-            <DialogTrigger asChild>
-              <Button className="gap-2 shrink-0"><Plus className="w-4 h-4" />Add Task</Button>
+            <DialogTrigger render={<Button className="gap-2 shrink-0" />}>
+              <Plus className="w-4 h-4" />Add Task
             </DialogTrigger>
             <DialogContent className="sm:max-w-[500px]">
               <DialogHeader>
@@ -405,12 +406,10 @@ export default function TasksPage() {
                       </Button>
 
                       <Dialog open={deleteTarget === task._id} onOpenChange={open => !open && setDeleteTarget(null)}>
-                        <DialogTrigger asChild>
-                          <Button variant="ghost" size="icon"
+                        <DialogTrigger render={<Button variant="ghost" size="icon"
                             className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                            onClick={() => setDeleteTarget(task._id)}>
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+                            onClick={() => setDeleteTarget(task._id)} />}>
+                          <Trash2 className="w-4 h-4" />
                         </DialogTrigger>
                         <DialogContent className="sm:max-w-[360px]">
                           <DialogHeader>

@@ -4,6 +4,7 @@ const Task = require("../models/Task");
 const User = require("../models/User");
 const logger = require("../utils/logger");
 const gemini = require("../utils/gemini");
+const { encrypt, decrypt } = require("../utils/secret");
 
 /**
  * Build an OAuth2 client from an access_token string.
@@ -14,6 +15,35 @@ function buildOAuthClient(accessToken) {
   return auth;
 }
 
+/** The UTC instant of 23:59 on that date in `timeZone` (IANA name); UTC if it is missing or unknown. */
+function endOfDay(year, month, day, timeZone) {
+  const asUtc = Date.UTC(year, month - 1, day, 23, 59);
+  try {
+    const format = new Intl.DateTimeFormat("en-US", {
+      timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric",
+    });
+    const offset = (instant) => {
+      const p = Object.fromEntries(format.formatToParts(instant).map((x) => [x.type, Number(x.value)]));
+      return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - instant;
+    };
+    return new Date(asUtc - offset(asUtc - offset(asUtc))); // twice, for days where the offset changes
+  } catch {
+    return new Date(asUtc);
+  }
+}
+
+/** Follows nextPageToken and returns every item of a Classroom list call. */
+async function listAll(list, params, key) {
+  const items = [];
+  let pageToken;
+  do {
+    const { data } = await list({ ...params, pageToken });
+    items.push(...(data[key] || []));
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+  return items;
+}
+
 /**
  * POST /api/gcr/connect
  * Body: { access_token }
@@ -22,7 +52,7 @@ function buildOAuthClient(accessToken) {
  */
 async function connectGcr(req, res) {
   const { access_token } = req.body;
-  if (!access_token) {
+  if (typeof access_token !== "string" || !access_token) {
     return res.status(400).json({ success: false, message: "access_token is required." });
   }
 
@@ -31,7 +61,11 @@ async function connectGcr(req, res) {
   // API is not enabled in Google Cloud Console, or when the server can't reach
   // googleapis.com. The sync endpoint already handles expired/invalid tokens
   // with a clear GCR_TOKEN_EXPIRED response.
-  await User.findByIdAndUpdate(req.user.id, { gcrAccessToken: access_token });
+  // Google access tokens live for an hour
+  await User.findByIdAndUpdate(req.user.id, {
+    gcrAccessToken: encrypt(access_token),
+    gcrTokenExpiresAt: new Date(Date.now() + 3600_000),
+  });
 
   return res.json({ success: true, message: "Google Classroom connected successfully." });
 }
@@ -50,8 +84,9 @@ async function disconnectGcr(req, res) {
  * Returns whether the user has a stored GCR access token.
  */
 async function gcrStatus(req, res) {
-  const user = await User.findById(req.user.id).select("gcrAccessToken");
-  return res.json({ success: true, connected: !!user?.gcrAccessToken });
+  const user = await User.findById(req.user.id).select("+gcrAccessToken gcrTokenExpiresAt");
+  const connected = !!decrypt(user?.gcrAccessToken) && user.gcrTokenExpiresAt > Date.now();
+  return res.json({ success: true, connected });
 }
 
 /**
@@ -61,7 +96,7 @@ async function gcrStatus(req, res) {
  */
 async function listGcrCourses(req, res) {
   const user = await User.findById(req.user.id).select("gcrAccessToken");
-  const access_token = user?.gcrAccessToken || req.query.access_token;
+  const access_token = decrypt(user?.gcrAccessToken) || req.query.access_token;
 
   if (!access_token) {
     return res.status(400).json({
@@ -73,8 +108,7 @@ async function listGcrCourses(req, res) {
   const auth = buildOAuthClient(access_token);
   const classroom = google.classroom({ version: "v1", auth });
 
-  const response = await classroom.courses.list({ courseStates: ["ACTIVE"] });
-  const courses = response.data.courses || [];
+  const courses = await listAll((p) => classroom.courses.list(p), { courseStates: ["ACTIVE"] }, "courses");
 
   return res.json({ success: true, count: courses.length, courses });
 }
@@ -83,7 +117,7 @@ async function listGcrCourses(req, res) {
 async function syncGcr(req, res) {
   logger.info('syncGcr: starting sync');
   const user = await User.findById(req.user.id).select("gcrAccessToken");
-  const access_token = user?.gcrAccessToken || req.body.access_token;
+  const access_token = decrypt(user?.gcrAccessToken) || req.body?.access_token;
 
   if (!access_token) {
     logger.warn('syncGcr: missing access_token');
@@ -98,11 +132,11 @@ async function syncGcr(req, res) {
   const userId = req.user.id;
 
   // 1. Fetch all active courses from GCR
-  let coursesRes;
+  let gcrCourses;
   try {
     logger.info('syncGcr: calling classroom.courses.list');
-    coursesRes = await classroom.courses.list({ courseStates: ["ACTIVE"] });
-    logger.info('syncGcr: got courses response', { count: coursesRes.data.courses?.length || 0 });
+    gcrCourses = await listAll((p) => classroom.courses.list(p), { courseStates: ["ACTIVE"] }, "courses");
+    logger.info('syncGcr: got courses response', { count: gcrCourses.length });
   } catch (err) {
     logger.error('syncGcr: classroom.courses.list failed', {
       message: err.message,
@@ -111,17 +145,14 @@ async function syncGcr(req, res) {
       data: err.response?.data
     });
 
-    // TEMPORARILY disable auto-disconnect so the token stays visible for debugging
-    // await User.findByIdAndUpdate(userId, { gcrAccessToken: null });
-    
-    return res.status(401).json({
+    const expired = err.response?.status === 401;
+    return res.status(expired ? 401 : 502).json({
       success: false,
-      message: `Google API Error: ${err.message}`, // Expose the real error to the frontend
-      code: "GCR_TOKEN_EXPIRED",
+      message: `Google API Error: ${err.message}`,
+      ...(expired && { code: "GCR_TOKEN_EXPIRED" }),
     });
   }
 
-  const gcrCourses = coursesRes.data.courses || [];
   const stats = { coursesUpserted: 0, tasksUpserted: 0 };
 
   for (const gcrCourse of gcrCourses) {
@@ -144,29 +175,35 @@ async function syncGcr(req, res) {
     stats.coursesUpserted++;
 
     // 3. Fetch courseWork for this course
-    let courseWork = [];
+    let courseWork = null; // null = could not be fetched, so nothing may be marked as removed
     try {
       logger.info('syncGcr: fetching courseWork', { courseId: gcrCourse.id, name: gcrCourse.name });
-      const cwRes = await classroom.courses.courseWork.list({
-        courseId: gcrCourse.id,
-        courseWorkStates: ["PUBLISHED"],
-      });
-      courseWork = cwRes.data.courseWork || [];
+      courseWork = await listAll(
+        (p) => classroom.courses.courseWork.list(p),
+        { courseId: gcrCourse.id, courseWorkStates: ["PUBLISHED"] },
+        "courseWork"
+      );
       logger.info('syncGcr: got courseWork', { courseId: gcrCourse.id, count: courseWork.length });
     } catch (err) {
       // May fail if user lacks permission for this course's work
       logger.warn('syncGcr: failed to fetch courseWork', { courseId: gcrCourse.id, message: err.message, status: err.response?.status });
     }
 
-    for (const cw of courseWork) {
+    if (courseWork) {
+      const ids = courseWork.map((cw) => cw.id);
+      const synced = { userId, courseId: courseDoc._id, gcrId: { $ne: null } };
+      await Task.updateMany({ ...synced, gcrId: { $nin: ids, $ne: null } }, { state: "DELETED" });
+      await Task.updateMany({ ...synced, gcrId: { $in: ids }, state: "DELETED" }, { state: "PENDING" });
+    }
+
+    for (const cw of courseWork || []) {
       // Merge GCR dueDate + dueTime → single Date in UTC
-      let deadline = null;
-      if (cw.dueDate) {
-        const { year, month, day } = cw.dueDate;
-        const h = cw.dueTime?.hours || 23;
-        const m = cw.dueTime?.minutes || 59;
-        deadline = new Date(Date.UTC(year, month - 1, day, h, m));
-      }
+      if (!cw.dueDate) continue; // tasks need a deadline
+      const { year, month, day } = cw.dueDate;
+      // Google omits zero fields, so a missing part of dueTime means 0
+      const deadline = cw.dueTime
+        ? new Date(Date.UTC(year, month - 1, day, cw.dueTime.hours || 0, cw.dueTime.minutes || 0))
+        : endOfDay(year, month, day, req.body.timeZone);
 
       await Task.findOneAndUpdate(
         { userId, gcrId: cw.id },
@@ -178,17 +215,23 @@ async function syncGcr(req, res) {
           title: cw.title,
           description: cw.description || null,
           workType: cw.workType || null,
-          state: cw.state === "PUBLISHED" ? "PENDING" : cw.state,
           deadline,
           alternateLink: cw.alternateLink || null,
           gcrCreatedAt: cw.creationTime ? new Date(cw.creationTime) : null,
           gcrUpdatedAt: cw.updateTime ? new Date(cw.updateTime) : null,
+          $setOnInsert: { state: "PENDING" }, // keep DONE across syncs
         },
         { upsert: true, new: true, runValidators: false }
       );
       stats.tasksUpserted++;
     }
   }
+
+  // Courses Classroom no longer lists as active
+  await Course.updateMany(
+    { userId, gcrId: { $ne: null, $nin: gcrCourses.map((c) => c.id) } },
+    { courseState: "ARCHIVED" }
+  );
 
   return res.json({
     success: true,
@@ -236,6 +279,7 @@ async function getAnnouncementsForCourses(classroom, courses) {
       const isScopeError =
         err.response?.status === 403 &&
         (err.message || "").toLowerCase().includes("insufficient authentication scopes");
+      if (err.response?.status === 401) throw err;
       if (isScopeError) scopeErrorCount++;
       logger.warn("getAnnouncementsForCourses: failed for course", {
         courseId: course.gcrId,
@@ -260,7 +304,7 @@ async function getAnnouncementsForCourses(classroom, courses) {
  */
 async function extractAnnouncementTasks(req, res) {
   const user = await User.findById(req.user.id).select("gcrAccessToken");
-  const access_token = user?.gcrAccessToken;
+  const access_token = decrypt(user?.gcrAccessToken);
 
   if (!access_token) {
     return res.status(400).json({
@@ -321,6 +365,12 @@ async function extractAnnouncementTasks(req, res) {
     return res.status(500).json({ success: false, message: "AI extraction failed. Check that GEMINI_API_KEY is set correctly." });
   }
   logger.info("extractAnnouncementTasks: Gemini returned", { count: suggestions.length });
+
+  // Leave out what is already a task in that course
+  const keyOf = (courseId, title) => `${courseId}|${String(title).trim().toLowerCase()}`;
+  const existing = await Task.find({ userId: req.user.id, state: { $ne: "DELETED" } }).select("courseId title").lean();
+  const known = new Set(existing.map((t) => keyOf(t.courseId, t.title)));
+  suggestions = suggestions.filter((s) => s && !known.has(keyOf(s.courseId, s.title)));
 
   return res.json({ success: true, suggestions });
 }

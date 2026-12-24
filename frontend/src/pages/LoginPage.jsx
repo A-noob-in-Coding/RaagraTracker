@@ -90,6 +90,7 @@ export default function LoginPage() {
       'profile',
       'https://www.googleapis.com/auth/classroom.courses.readonly',
       'https://www.googleapis.com/auth/classroom.coursework.me.readonly',
+      'https://www.googleapis.com/auth/classroom.announcements.readonly',
     ].join(' '),
 
     onSuccess: async (tokenResponse) => {

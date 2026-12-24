@@ -1,9 +1,9 @@
-import { useNavigate } from 'react-router-dom'
+import { useAuth } from '@/context/AuthContext'
 import { Button } from '@/components/ui/button'
 import { BookOpen, LogOut } from 'lucide-react'
 
 export default function HomePage() {
-  const navigate = useNavigate()
+  const { logout } = useAuth() // PrivateRoute redirects to /login
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-6 text-center space-y-6">
@@ -14,10 +14,10 @@ export default function HomePage() {
       <h1 className="text-4xl font-bold tracking-tight">Welcome to Raagra Tracker</h1>
       
       <p className="text-lg text-muted-foreground max-w-md mx-auto">
-        You've successfully authenticated. This is the placeholder for the main application dashboard.
+        You've successfully authenticated!
       </p>
 
-      <Button onClick={() => navigate('/login')} variant="outline" className="mt-8">
+      <Button onClick={logout} variant="outline" className="mt-8">
         <LogOut className="mr-2 h-4 w-4" />
         Log out
       </Button>

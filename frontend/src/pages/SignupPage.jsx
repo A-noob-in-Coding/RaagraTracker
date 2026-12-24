@@ -7,7 +7,6 @@ import { useAuth } from '@/context/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import Prism from '@/components/ui/prism/Prism'
-import api from '@/lib/api'
 
 // ── Google logo SVG ──────────────────────────────────────────────────────────
 function GoogleIcon() {
@@ -111,7 +110,7 @@ function OtpInput({ value, onChange }) {
 export default function SignupPage() {
   const navigate = useNavigate()
   const { isDark, setIsDark } = useTheme()
-  const { register, sendOtp, verifyOtp, connectGcr } = useAuth()
+  const { register, sendOtp, verifyOtp, connectGcr, googleLoginWithToken } = useAuth()
 
   // step: 1 = fill details, 2 = enter OTP, 3 = creating account (transient)
   const [step, setStep] = useState(1)
@@ -136,6 +135,7 @@ export default function SignupPage() {
       'profile',
       'https://www.googleapis.com/auth/classroom.courses.readonly',
       'https://www.googleapis.com/auth/classroom.coursework.me.readonly',
+      'https://www.googleapis.com/auth/classroom.announcements.readonly',
     ].join(' '),
     onSuccess: async (tokenResponse) => {
       setError(''); setInfo('')
@@ -145,15 +145,13 @@ export default function SignupPage() {
           headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
         })
         const userInfo = await userInfoRes.json()
-        const { data } = await api.post('/auth/google-token', {
+        await googleLoginWithToken({
           access_token: tokenResponse.access_token,
           googleId: userInfo.sub,
           email: userInfo.email,
           name: userInfo.name,
           avatar: userInfo.picture,
         })
-        localStorage.setItem('token', data.token)
-        localStorage.setItem('user', JSON.stringify(data.user))
         try { await connectGcr(tokenResponse.access_token) } catch (_) { /* ignore */ }
         navigate('/dashboard')
       } catch (err) {

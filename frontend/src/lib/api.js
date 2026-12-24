@@ -23,7 +23,9 @@ api.interceptors.response.use(
       const url = err.config?.url ?? '';
       const isWhitelisted =
         url.includes('/auth/me')   ||   // bootstrap token check
-        url.includes('/gcr/');          // GCR token errors are non-fatal for the session
+        url.includes('/auth/login') ||  // wrong password: show the error, no reload
+        url.includes('/auth/google') || // rejected Google token: same
+        err.response.data?.code === 'GCR_TOKEN_EXPIRED'; // the Google token expired, not the app session
       if (!isWhitelisted) {
         localStorage.removeItem('token');
         localStorage.removeItem('user');

@@ -45,7 +45,7 @@ function App() {
 
         <Route path="/login"  element={<PublicRoute><LoginPage /></PublicRoute>} />
         <Route path="/signup" element={<PublicRoute><SignupPage /></PublicRoute>} />
-        <Route path="/home"   element={<HomePage />} />
+        <Route path="/home"   element={<PrivateRoute><HomePage /></PrivateRoute>} />
 
         {/* Protected layout routes */}
         <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
